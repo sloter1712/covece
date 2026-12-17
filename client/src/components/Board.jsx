@@ -1,15 +1,24 @@
 import React from 'react';
 import { getBoardGeometry, getPawnCoordinates } from '../boardGeometry';
 
-export default function Board({ room, myId, validMoves, onMovePawn }) {
+export default function Board({ room, myId, validMoves, is3D = true, onMovePawn }) {
   const { boardConfig, players, currentTurnIndex } = room;
   const geom = getBoardGeometry(boardConfig);
   const currentPlayer = players[currentTurnIndex];
   const isMyTurn = currentPlayer?.id === myId;
 
   return (
-    <div className="board-wrapper">
+    <div className={`board-wrapper ${is3D ? 'board-3d' : ''}`}>
       <svg viewBox="0 0 700 700" className="board-svg">
+        <defs>
+          {players.map((p) => (
+            <radialGradient key={`grad-${p.id}`} id={`pawn-grad-${p.id}`} cx="35%" cy="30%" r="65%">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.6" />
+              <stop offset="40%" stopColor={p.color.hex} stopOpacity="1" />
+              <stop offset="100%" stopColor={p.color.dark || p.color.hex} stopOpacity="1" />
+            </radialGradient>
+          ))}
+        </defs>
         {/* Background */}
         <rect x="0" y="0" width="700" height="700" rx="28" fill="#1e293b" />
 
@@ -130,26 +139,30 @@ export default function Board({ room, myId, validMoves, onMovePawn }) {
                   <circle
                     cx={0}
                     cy={0}
-                    r={geom.cellRadius * 1.05}
+                    r={geom.cellRadius * 1.08}
                     fill="none"
                     stroke="#ffffff"
-                    strokeWidth="3"
+                    strokeWidth="3.5"
                     className="pulse-ring"
+                    style={{ pointerEvents: 'none' }}
                   />
                 )}
+                {/* 3D Pawn Shadow */}
+                <ellipse
+                  cx={3}
+                  cy={6}
+                  rx={geom.cellRadius * 0.72}
+                  ry={geom.cellRadius * 0.55}
+                  fill="rgba(0,0,0,0.45)"
+                />
+                {/* 3D Pawn Body */}
                 <circle
                   cx={0}
                   cy={0}
-                  r={geom.cellRadius * 0.72}
-                  fill={player.color.hex}
+                  r={geom.cellRadius * 0.75}
+                  fill={`url(#pawn-grad-${player.id})`}
                   stroke="#ffffff"
                   strokeWidth="2.5"
-                />
-                <circle
-                  cx={-3}
-                  cy={-3}
-                  r={geom.cellRadius * 0.22}
-                  fill="rgba(255,255,255,0.45)"
                 />
               </g>
             );

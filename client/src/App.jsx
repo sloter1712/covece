@@ -31,8 +31,12 @@ export default function App() {
   const [timeLeft, setTimeLeft] = useState(0);
   const [reactions, setReactions] = useState([]);
   const [eventLog, setEventLog] = useState('');
+  const [is3D, setIs3D] = useState(true);
 
   useEffect(() => {
+    if (socket.connected && socket.id) {
+      setMyId(socket.id);
+    }
     const onConnect = () => setMyId(socket.id);
     const onRoomUpdate = (updatedRoom) => {
       setRoom(updatedRoom);
@@ -276,8 +280,17 @@ export default function App() {
           room={room}
           myId={myId}
           validMoves={validMoves}
+          is3D={is3D}
           onMovePawn={(pawnIndex) => socket.emit('move_pawn', { pawnIndex })}
         />
+
+        <button
+          type="button"
+          className="view-toggle-btn"
+          onClick={() => setIs3D((v) => !v)}
+        >
+          {is3D ? '🎲 3D Prikaz' : '🗺️ 2D Prikaz'}
+        </button>
 
         {/* Floating Reactions */}
         <div className="reactions-overlay">
