@@ -346,6 +346,15 @@ export default function App() {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const handleLeaveRoom = () => {
+    socket.emit('leave_room');
+    roomCodeRef.current = '';
+    sessionStorage.removeItem('nlsc_room_code');
+    setRoom(null);
+    setChatMessages([]);
+    setEventLog('');
+  };
+
   const handleSendChat = (e) => {
     e.preventDefault();
     const text = chatInput.trim();
@@ -550,9 +559,19 @@ export default function App() {
                 </span>
                 <select
                   value={room.settings.gameMode || 'classic'}
-                  onChange={(e) =>
-                    socket.emit('update_settings', { gameMode: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const gameMode = e.target.value;
+                    setRoom((prev) =>
+                      prev
+                        ? { ...prev, settings: { ...prev.settings, gameMode } }
+                        : prev
+                    );
+                    socket.emit('update_settings', {
+                      roomCode: room.code,
+                      playerToken: getPlayerToken(),
+                      gameMode,
+                    });
+                  }}
                 >
                   <option value="classic">🎲 Običan mod</option>
                   <option value="arcade">⚡ Arkadni mod</option>
@@ -565,7 +584,11 @@ export default function App() {
                 <select
                   value={room.settings.turnTimeSeconds}
                   onChange={(e) =>
-                    socket.emit('update_settings', { turnTimeSeconds: Number(e.target.value) })
+                    socket.emit('update_settings', {
+                      roomCode: room.code,
+                      playerToken: getPlayerToken(),
+                      turnTimeSeconds: Number(e.target.value),
+                    })
                   }
                 >
                   <option value={15}>15 sekundi</option>
@@ -582,7 +605,11 @@ export default function App() {
                   type="checkbox"
                   checked={room.settings.fastMode}
                   onChange={(e) =>
-                    socket.emit('update_settings', { fastMode: e.target.checked })
+                    socket.emit('update_settings', {
+                      roomCode: room.code,
+                      playerToken: getPlayerToken(),
+                      fastMode: e.target.checked,
+                    })
                   }
                 />
               </label>
@@ -616,6 +643,14 @@ export default function App() {
                 <Play size={18} /> Započni igru ({room.players.length}/6)
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-full"
+              style={{ marginTop: '0.5rem' }}
+              onClick={handleLeaveRoom}
+            >
+              ← Napusti sobu
+            </button>
           </div>
         </div>
         {chatWidget}

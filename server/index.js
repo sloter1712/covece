@@ -260,8 +260,22 @@ io.on('connection', (socket) => {
   });
 
   socket.on('update_settings', (settings) => {
-    const room = rooms.get(socket.data.roomCode);
-    if (!room || room.status !== 'lobby' || room.hostId !== socket.id) return;
+    const code = socket.data.roomCode || (settings.roomCode || '').trim();
+    const room = rooms.get(code);
+    if (!room || room.status !== 'lobby') return;
+    const isHost =
+      room.hostId === socket.id ||
+      (settings.playerToken && room.hostToken === settings.playerToken);
+    if (!isHost) return;
+
+    if (settings.playerToken && room.hostToken === settings.playerToken && room.hostId !== socket.id) {
+      room.hostId = socket.id;
+      const p = room.players.find((pl) => pl.token === settings.playerToken);
+      if (p) p.id = socket.id;
+      socket.join(room.code);
+      socket.data.roomCode = room.code;
+    }
+
     if (settings.turnTimeSeconds) {
       room.settings.turnTimeSeconds = Math.min(60, Math.max(10, Number(settings.turnTimeSeconds)));
     }
@@ -448,6 +462,32 @@ io.on('connection', (socket) => {
       p.ready = p.id === room.hostId;
     });
     io.to(room.code).emit('room_update', sanitizeRoom(room));
+  });
+
+  socket.on('leave_room', () => {
+    const code = socket.data.roomCode;
+    if (!code) return;
+    const room = rooms.get(code);
+    socket.leave(code);
+    socket.data.roomCode = null;
+    if (!room) return;
+
+    room.players = room.players.filter((p) => p.id !== socket.id);
+    if (room.players.length === 0) {
+      clearRoomTimers(room);
+      rooms.delete(code);
+      return;
+    }
+    if (room.hostId === socket.id) {
+      room.hostId = room.players[0].id;
+      room.hostToken = room.players[0].token;
+      room.players[0].ready = true;
+    }
+    if (room.currentTurnIndex >= room.players.length) {
+      room.currentTurnIndex = 0;
+    }
+    room.boardConfig = getBoardConfig(room.players.length, room.settings.gameMode);
+    io.to(code).emit('room_update', sanitizeRoom(room));
   });
 
   socket.on('disconnect', () => {
