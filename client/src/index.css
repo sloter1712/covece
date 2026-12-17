@@ -12,6 +12,8 @@
 
 body {
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
   background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
 }
 
@@ -285,17 +287,19 @@ input[type='text']:focus {
   font-size: 0.85rem;
 }
 
-/* Full-Focus Game Stage (No Side Menu) */
+/* Full-Focus Responsive Game Stage */
 .game-stage {
+  width: 100%;
   max-width: 760px;
   margin: 0 auto;
-  padding: 0.75rem 1rem 1.25rem;
+  padding: clamp(0.4rem, 1.5vh, 0.85rem) clamp(0.5rem, 2vw, 1rem);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
+  gap: clamp(0.4rem, 1.2vh, 0.75rem);
 }
 
 .top-hud {
@@ -304,11 +308,11 @@ input[type='text']:focus {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
+  gap: 0.45rem 0.6rem;
   background: rgba(30, 41, 59, 0.88);
   border: 1px solid #334155;
-  border-radius: 16px;
-  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  padding: 0.5rem 0.75rem;
 }
 
 .hud-left {
@@ -375,8 +379,9 @@ input[type='text']:focus {
 
 .board-section {
   position: relative;
-  width: 100%;
-  max-width: 660px;
+  width: min(100%, 660px, calc(100dvh - 185px));
+  min-width: 240px;
+  container-type: inline-size;
   display: flex;
   justify-content: center;
 }
@@ -388,6 +393,7 @@ input[type='text']:focus {
 .board-svg {
   width: 100%;
   height: auto;
+  display: block;
   border-radius: 28px;
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5);
 }
@@ -398,11 +404,11 @@ input[type='text']:focus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.55rem 0.65rem;
+  gap: clamp(0.18rem, 0.7cqw, 0.4rem);
+  padding: clamp(0.28rem, 0.9cqw, 0.55rem) clamp(0.32rem, 1cqw, 0.65rem);
   background: rgba(15, 23, 42, 0.88);
   border: 2px solid #475569;
-  border-radius: 18px;
+  border-radius: clamp(10px, 2.6cqw, 18px);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65);
   z-index: 20;
   transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), top 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
@@ -414,10 +420,10 @@ input[type='text']:focus {
 
 .dice-status-pill {
   color: #ffffff;
-  font-size: 0.7rem;
+  font-size: clamp(0.55rem, 1.5cqw, 0.72rem);
   font-weight: 800;
   letter-spacing: 0.03em;
-  padding: 0.18rem 0.55rem;
+  padding: clamp(0.1rem, 0.3cqw, 0.18rem) clamp(0.35rem, 0.9cqw, 0.55rem);
   border-radius: 999px;
   white-space: nowrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
@@ -429,16 +435,18 @@ input[type='text']:focus {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
   background: rgba(30, 41, 59, 0.88);
   border: 1px solid #334155;
-  border-radius: 16px;
-  padding: 0.55rem 0.9rem;
+  border-radius: 14px;
+  padding: 0.45rem 0.75rem;
 }
 
 .emoji-bar-inline {
   display: flex;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
 }
 
 .event-log-inline {
@@ -688,11 +696,11 @@ input[type='text']:focus {
   border-color: #3b82f6;
 }
 
-/* 2D Dice */
+/* 2D Dice (scales proportionally with board size) */
 .dice-holder {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: clamp(28px, 7.8cqw, 52px);
+  height: clamp(28px, 7.8cqw, 52px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -700,7 +708,7 @@ input[type='text']:focus {
 
 .dice-glow-ring {
   position: absolute;
-  inset: -7px;
+  inset: -6px;
   border-radius: 16px;
   background: radial-gradient(circle, rgba(59, 130, 246, 0.7) 0%, transparent 72%);
   animation: pulseRing 1.2s infinite ease-in-out;
@@ -708,8 +716,8 @@ input[type='text']:focus {
 }
 
 .dice-2d-btn {
-  width: 52px;
-  height: 52px;
+  width: clamp(28px, 7.8cqw, 52px);
+  height: clamp(28px, 7.8cqw, 52px);
   background: none;
   border: none;
   padding: 0;
@@ -958,4 +966,31 @@ input[type='text']:focus {
 .mode-option.active {
   border-color: #3b82f6;
   background: rgba(59, 130, 246, 0.16);
+}
+
+@media (max-width: 600px) {
+  .top-hud {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  .hud-player-chip {
+    font-size: 0.72rem;
+    padding: 0.16rem 0.45rem;
+  }
+
+  .emoji-btn {
+    padding: 0.35rem 0.45rem;
+    font-size: 1.05rem;
+  }
+
+  .chat-floating-root {
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .chat-fab {
+    padding: 0.5rem 0.8rem;
+    font-size: 0.82rem;
+  }
 }
