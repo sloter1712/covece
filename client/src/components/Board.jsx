@@ -6,7 +6,7 @@ export default function Board({
   myId,
   validMoves,
   is3D = true,
-  pawnAnim = null,
+  pawnAnims = {},
   onMovePawn,
 }) {
   const { boardConfig, players, currentTurnIndex } = room;
@@ -22,9 +22,10 @@ export default function Board({
   players.forEach((player, pIdx) => {
     player.pawns.forEach((progress, pawnIdx) => {
       const animKey = `${player.id}-${pawnIdx}`;
-      const isAnimating = pawnAnim && pawnAnim.key === animKey;
+      const anim = pawnAnims[animKey] || null;
+      const isAnimating = Boolean(anim);
       const basePos = isAnimating
-        ? { x: pawnAnim.x, y: pawnAnim.y }
+        ? { x: anim.x, y: anim.y }
         : getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
       const key = `${Math.round(basePos.x)},${Math.round(basePos.y)}`;
       if (!coordGroups.has(key)) coordGroups.set(key, []);
@@ -39,6 +40,7 @@ export default function Board({
         key,
         slotIndex,
         animKey,
+        anim,
         isAnimating,
       });
     });
@@ -182,9 +184,10 @@ export default function Board({
         })}
 
         {/* 3D Figurice (Pawns) */}
-        {positionedPawns.map(({ player, progress, pawnIdx, pos, count, isAnimating }) => {
+        {positionedPawns.map(({ player, progress, pawnIdx, pos, count, anim, isAnimating }) => {
+          const hasActiveAnims = Object.keys(pawnAnims).length > 0;
           const canMove =
-            !pawnAnim &&
+            !hasActiveAnims &&
             isMyTurn &&
             player.id === myId &&
             room.hasRolled &&
@@ -197,8 +200,8 @@ export default function Board({
           const neckY = -pr * 1.32;
           const headY = -pr * 1.72;
           const headR = pr * 0.54;
-          const hopY = isAnimating ? pawnAnim.hopY : 0;
-          const shadowScale = isAnimating ? pawnAnim.shadowScale : 1;
+          const hopY = isAnimating ? anim.hopY : 0;
+          const shadowScale = isAnimating ? anim.shadowScale : 1;
 
           return (
             <g

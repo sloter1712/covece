@@ -385,6 +385,24 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('send_chat', ({ text }) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room) return;
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player) return;
+    const clean = (text || '').trim().slice(0, 200);
+    if (!clean) return;
+
+    io.to(room.code).emit('chat_message', {
+      id: `${Date.now()}-${Math.random()}`,
+      playerId: player.id,
+      playerName: player.name,
+      color: player.color,
+      text: clean,
+      timestamp: Date.now(),
+    });
+  });
+
   socket.on('restart_game', () => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostId !== socket.id) return;

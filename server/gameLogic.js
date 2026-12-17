@@ -84,6 +84,7 @@ function executeMove(room, playerIndex, pawnIndex, diceValue) {
                 playerId: otherPlayer.id,
                 playerName: otherPlayer.name,
                 pawnIndex: otherPawnIdx,
+                oldProgress: otherProg,
               });
               bonusTurn = true;
             }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Check, Users, Clock, Zap, Trophy, Play, Sparkles } from 'lucide-react';
+import { Copy, Check, Users, Clock, Zap, Trophy, Play, Sparkles, MessageCircle, Send, X } from 'lucide-react';
 import { socket } from './socket';
 import Board from './components/Board';
 import Dice from './components/Dice';
@@ -42,7 +42,13 @@ export default function App() {
   const [reactions, setReactions] = useState([]);
   const [eventLog, setEventLog] = useState('');
   const [is3D, setIs3D] = useState(true);
-  const [pawnAnim, setPawnAnim] = useState(null);
+  const [pawnAnims, setPawnAnims] = useState({});
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const chatOpenRef = useRef(false);
+  const chatEndRef = useRef(null);
   const roomRef = useRef(null);
   const roomCodeRef = useRef(sessionStorage.getItem('nlsc_room_code') || '');
   const rollTimeoutRef = useRef(null);
@@ -51,6 +57,20 @@ export default function App() {
   useEffect(() => {
     roomRef.current = room;
   }, [room]);
+
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+    if (chatOpen) {
+      setUnreadCount(0);
+      setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    }
+  }, [chatOpen]);
+
+  useEffect(() => {
+    if (chatOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatMessages, chatOpen]);
 
   useEffect(() => {
     const token = getPlayerToken();
@@ -107,7 +127,7 @@ export default function App() {
       if (playerIndex === -1) return;
 
       cancelPawnAnim();
-      const key = `${playerId}-${pawnIndex}`;
+      const attackerKey = `${playerId}-${pawnIndex}`;
       const seq = [];
       if (oldProgress === -1) {
         seq.push(-1, newProgress);
@@ -123,43 +143,100 @@ export default function App() {
       );
       const stepDuration = oldProgress === -1 ? 340 : 190;
       const totalSegments = points.length - 1;
-      const totalDuration = totalSegments * stepDuration;
+      const attackerDuration = totalSegments * stepDuration;
+
+      // Build backward path for any eaten pawns so they wait until hit, then zip back to base
+      const eatenTracks = (eaten || [])
+        .map((e) => {
+          const ePlayerIdx = activeRoom.players.findIndex((p) => p.id === e.playerId);
+          if (ePlayerIdx === -1 || typeof e.oldProgress !== 'number') return null;
+          const rSeq = [];
+          for (let p = e.oldProgress; p >= 0; p--) rSeq.push(p);
+          rSeq.push(-1);
+          const rPoints = rSeq.map((prog) =>
+            getPawnCoordinates(ePlayerIdx, prog, e.pawnIndex, activeRoom.boardConfig)
+          );
+          const rSegs = rPoints.length - 1;
+          const rDuration = Math.min(950, Math.max(360, rSegs * 28));
+          return {
+            key: `${e.playerId}-${e.pawnIndex}`,
+            points: rPoints,
+            segments: rSegs,
+            stepDuration: rDuration / rSegs,
+            duration: rDuration,
+          };
+        })
+        .filter(Boolean);
+
+      const maxRetreatDuration = eatenTracks.reduce((m, t) => Math.max(m, t.duration), 0);
+      const totalDuration = attackerDuration + maxRetreatDuration;
       const startTime = performance.now();
 
       const tick = (now) => {
         const elapsed = now - startTime;
         if (elapsed >= totalDuration) {
-          setPawnAnim(null);
+          setPawnAnims({});
           animRafRef.current = null;
           return;
         }
 
-        const segIdx = Math.min(totalSegments - 1, Math.floor(elapsed / stepDuration));
-        const localT = (elapsed - segIdx * stepDuration) / stepDuration;
-        const smoothT = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+        const nextAnims = {};
 
-        const from = points[segIdx];
-        const to = points[segIdx + 1];
-        const arc = Math.sin(localT * Math.PI);
+        // 1. Attacker forward hop animation
+        if (elapsed < attackerDuration) {
+          const segIdx = Math.min(totalSegments - 1, Math.floor(elapsed / stepDuration));
+          const localT = (elapsed - segIdx * stepDuration) / stepDuration;
+          const smoothT = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+          const from = points[segIdx];
+          const to = points[segIdx + 1];
+          const arc = Math.sin(localT * Math.PI);
 
-        setPawnAnim({
-          key,
-          x: from.x + (to.x - from.x) * smoothT,
-          y: from.y + (to.y - from.y) * smoothT,
-          hopY: -arc * (oldProgress === -1 ? 32 : 20),
-          shadowScale: 1 - arc * 0.25,
+          nextAnims[attackerKey] = {
+            x: from.x + (to.x - from.x) * smoothT,
+            y: from.y + (to.y - from.y) * smoothT,
+            hopY: -arc * (oldProgress === -1 ? 32 : 20),
+            shadowScale: 1 - arc * 0.25,
+          };
+        }
+
+        // 2. Eaten pawns: hold on track until attacker lands, then fly backward path to base
+        eatenTracks.forEach((et) => {
+          if (elapsed < attackerDuration) {
+            nextAnims[et.key] = {
+              x: et.points[0].x,
+              y: et.points[0].y,
+              hopY: 0,
+              shadowScale: 1,
+            };
+          } else {
+            const retElapsed = elapsed - attackerDuration;
+            if (retElapsed < et.duration) {
+              const segIdx = Math.min(et.segments - 1, Math.floor(retElapsed / et.stepDuration));
+              const localT = (retElapsed - segIdx * et.stepDuration) / et.stepDuration;
+              const from = et.points[segIdx];
+              const to = et.points[segIdx + 1];
+              const flightArc = Math.sin((retElapsed / et.duration) * Math.PI);
+              nextAnims[et.key] = {
+                x: from.x + (to.x - from.x) * localT,
+                y: from.y + (to.y - from.y) * localT,
+                hopY: -flightArc * 30,
+                shadowScale: 1 - flightArc * 0.35,
+              };
+            }
+          }
         });
 
+        setPawnAnims(nextAnims);
         animRafRef.current = requestAnimationFrame(tick);
       };
 
-      setPawnAnim({
-        key,
-        x: points[0].x,
-        y: points[0].y,
-        hopY: 0,
-        shadowScale: 1,
+      const initAnims = {
+        [attackerKey]: { x: points[0].x, y: points[0].y, hopY: 0, shadowScale: 1 },
+      };
+      eatenTracks.forEach((et) => {
+        initAnims[et.key] = { x: et.points[0].x, y: et.points[0].y, hopY: 0, shadowScale: 1 };
       });
+      setPawnAnims(initAnims);
       animRafRef.current = requestAnimationFrame(tick);
     };
     const onReaction = (reaction) => {
@@ -168,12 +245,19 @@ export default function App() {
         setReactions((prev) => prev.filter((r) => r.id !== reaction.id));
       }, 2800);
     };
+    const onChatMessage = (msg) => {
+      setChatMessages((prev) => [...prev.slice(-60), msg]);
+      if (!chatOpenRef.current && msg.playerId !== socket.id) {
+        setUnreadCount((c) => c + 1);
+      }
+    };
 
     socket.on('connect', onConnect);
     socket.on('room_update', onRoomUpdate);
     socket.on('dice_rolled', onDiceRolled);
     socket.on('pawn_moved', onPawnMoved);
     socket.on('reaction_received', onReaction);
+    socket.on('chat_message', onChatMessage);
 
     return () => {
       socket.off('connect', onConnect);
@@ -181,6 +265,7 @@ export default function App() {
       socket.off('dice_rolled', onDiceRolled);
       socket.off('pawn_moved', onPawnMoved);
       socket.off('reaction_received', onReaction);
+      socket.off('chat_message', onChatMessage);
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
       cancelPawnAnim();
     };
@@ -244,6 +329,74 @@ export default function App() {
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
+
+  const handleSendChat = (e) => {
+    e.preventDefault();
+    const text = chatInput.trim();
+    if (!text) return;
+    socket.emit('send_chat', { text });
+    setChatInput('');
+  };
+
+  const chatWidget = (
+    <div className="chat-floating-root">
+      {chatOpen && (
+        <div className="chat-popup">
+          <div className="chat-header">
+            <span>💬 Čet sobe ({room?.code})</span>
+            <button
+              type="button"
+              className="chat-close-btn"
+              onClick={() => setChatOpen(false)}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <div className="chat-messages">
+            {chatMessages.length === 0 ? (
+              <div className="chat-empty">Nema poruka još. Javi se ekipi!</div>
+            ) : (
+              chatMessages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`chat-msg ${m.playerId === myId ? 'mine' : ''}`}
+                >
+                  <span className="chat-author" style={{ color: m.color?.hex || '#60a5fa' }}>
+                    {m.playerName}:
+                  </span>{' '}
+                  <span className="chat-text">{m.text}</span>
+                </div>
+              ))
+            )}
+            <div ref={chatEndRef} />
+          </div>
+          <form className="chat-input-row" onSubmit={handleSendChat}>
+            <input
+              type="text"
+              placeholder="Napiši poruku..."
+              maxLength={200}
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+            />
+            <button type="submit" className="chat-send-btn" title="Pošalji">
+              <Send size={16} />
+            </button>
+          </form>
+        </div>
+      )}
+
+      <button
+        type="button"
+        className="chat-fab"
+        onClick={() => setChatOpen((o) => !o)}
+        title="Otvori čet"
+      >
+        <MessageCircle size={20} />
+        <span>Čet</span>
+        {unreadCount > 0 && <span className="chat-badge">{unreadCount}</span>}
+      </button>
+    </div>
+  );
 
   const currentPlayer = room?.players?.[room.currentTurnIndex];
   const isHost = room?.hostId === myId;
@@ -396,6 +549,7 @@ export default function App() {
             )}
           </div>
         </div>
+        {chatWidget}
       </div>
     );
   }
@@ -453,7 +607,7 @@ export default function App() {
           myId={myId}
           validMoves={validMoves}
           is3D={is3D}
-          pawnAnim={pawnAnim}
+          pawnAnims={pawnAnims}
           onMovePawn={(pawnIndex) => socket.emit('move_pawn', { pawnIndex })}
         />
 
@@ -535,6 +689,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {chatWidget}
     </div>
   );
 }
