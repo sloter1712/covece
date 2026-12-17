@@ -535,6 +535,12 @@ export default function App() {
             </div>
           </div>
 
+          {room.serverVersion !== 'v3' && (
+            <div className="error-box">
+              ⚠️ Backend server na Render.com je još na staroj verziji! Otvori Render dashboard i klikni <strong>Manual Deploy → Deploy latest commit</strong> da bi radili Arkadni mod i Čet.
+            </div>
+          )}
+
           <div className="players-list">
             {room.players.map((p) => (
               <div key={p.id} className="player-row">

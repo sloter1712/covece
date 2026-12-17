@@ -12,8 +12,10 @@ function rollFairDice() {
 const app = express();
 app.use(cors());
 
+const SERVER_VERSION = 'v3';
+
 app.get('/', (req, res) => {
-  res.send('Ne ljuti se čoveče server is running');
+  res.json({ status: 'ok', version: SERVER_VERSION });
 });
 
 const server = http.createServer(app);
@@ -36,6 +38,7 @@ function generateRoomCode() {
 
 function sanitizeRoom(room) {
   return {
+    serverVersion: SERVER_VERSION,
     code: room.code,
     hostId: room.hostId,
     status: room.status,
