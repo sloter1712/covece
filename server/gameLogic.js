@@ -7,7 +7,7 @@ const COLORS = [
   { id: 'orange', name: 'Narandžasta', hex: '#f97316', light: '#ffedd5', dark: '#c2410c' },
 ];
 
-function getBoardConfig(playerCount) {
+function getBoardConfig(playerCount, gameMode = 'classic') {
   const is6p = playerCount > 4;
   const arms = is6p ? 6 : 4;
   const armLength = is6p ? 14 : 13;
@@ -26,8 +26,22 @@ function getBoardConfig(playerCount) {
     safeIndices.add((start + starOffset) % trackLength);
   }
 
+  const specialCells = {};
+  if (gameMode === 'arcade') {
+    for (let i = 0; i < arms; i++) {
+      const base = i * armLength;
+      if (i % 2 === 0) {
+        specialCells[(base + 3) % trackLength] = 'turbo';
+        specialCells[(base + (is6p ? 11 : 10)) % trackLength] = 'reroll';
+      } else {
+        specialCells[(base + 6) % trackLength] = 'shield';
+      }
+    }
+  }
+
   return {
     boardType: is6p ? '6p' : '4p',
+    gameMode,
     arms,
     armLength,
     trackLength,
@@ -36,6 +50,7 @@ function getBoardConfig(playerCount) {
     goalProgress,
     startIndices,
     safeIndices: Array.from(safeIndices),
+    specialCells,
   };
 }
 
@@ -58,44 +73,73 @@ function getValidMoves(player, playerIndex, diceValue, config) {
   return valid;
 }
 
+function eatAtTrackProgress(room, playerIndex, progress, eaten) {
+  const config = room.boardConfig;
+  if (progress < 0 || progress > config.mainTrackMaxProgress) return false;
+  const targetTrackIdx = getTrackIndex(playerIndex, progress, config);
+  const isSafe = config.safeIndices.includes(targetTrackIdx);
+  if (isSafe) return false;
+
+  let ateSomeone = false;
+  room.players.forEach((otherPlayer, otherIdx) => {
+    if (otherIdx === playerIndex) return;
+    otherPlayer.pawns.forEach((otherProg, otherPawnIdx) => {
+      if (otherProg >= 0 && otherProg <= config.mainTrackMaxProgress) {
+        const otherTrackIdx = getTrackIndex(otherIdx, otherProg, config);
+        if (otherTrackIdx === targetTrackIdx && !otherPlayer.shields?.[otherPawnIdx]) {
+          otherPlayer.pawns[otherPawnIdx] = -1;
+          eaten.push({
+            playerId: otherPlayer.id,
+            playerName: otherPlayer.name,
+            pawnIndex: otherPawnIdx,
+            oldProgress: otherProg,
+          });
+          ateSomeone = true;
+        }
+      }
+    });
+  });
+  return ateSomeone;
+}
+
 function executeMove(room, playerIndex, pawnIndex, diceValue) {
   const config = room.boardConfig;
   const player = room.players[playerIndex];
+  if (!player.shields) player.shields = [false, false, false, false];
+
   const oldProgress = player.pawns[pawnIndex];
   let newProgress = oldProgress === -1 ? 0 : oldProgress + diceValue;
   player.pawns[pawnIndex] = newProgress;
 
   const eaten = [];
   let bonusTurn = diceValue === 6;
+  let specialEffect = null;
 
-  // Check eating on main track
-  if (newProgress >= 0 && newProgress <= config.mainTrackMaxProgress) {
-    const targetTrackIdx = getTrackIndex(playerIndex, newProgress, config);
-    const isSafe = config.safeIndices.includes(targetTrackIdx);
+  if (eatAtTrackProgress(room, playerIndex, newProgress, eaten)) {
+    bonusTurn = true;
+  }
 
-    if (!isSafe) {
-      room.players.forEach((otherPlayer, otherIdx) => {
-        if (otherIdx === playerIndex) return;
-        otherPlayer.pawns.forEach((otherProg, otherPawnIdx) => {
-          if (otherProg >= 0 && otherProg <= config.mainTrackMaxProgress) {
-            const otherTrackIdx = getTrackIndex(otherIdx, otherProg, config);
-            if (otherTrackIdx === targetTrackIdx) {
-              otherPlayer.pawns[otherPawnIdx] = -1;
-              eaten.push({
-                playerId: otherPlayer.id,
-                playerName: otherPlayer.name,
-                pawnIndex: otherPawnIdx,
-                oldProgress: otherProg,
-              });
-              bonusTurn = true;
-            }
-          }
-        });
-      });
+  // Check Arcade Mode special cells on main track
+  if (config.gameMode === 'arcade' && newProgress >= 0 && newProgress <= config.mainTrackMaxProgress) {
+    const landedTrackIdx = getTrackIndex(playerIndex, newProgress, config);
+    const special = config.specialCells?.[landedTrackIdx];
+
+    if (special === 'turbo') {
+      newProgress = Math.min(config.goalProgress, newProgress + 3);
+      player.pawns[pawnIndex] = newProgress;
+      specialEffect = { type: 'turbo', boost: 3 };
+      if (eatAtTrackProgress(room, playerIndex, newProgress, eaten)) {
+        bonusTurn = true;
+      }
+    } else if (special === 'reroll') {
+      bonusTurn = true;
+      specialEffect = { type: 'reroll' };
+    } else if (special === 'shield') {
+      player.shields[pawnIndex] = true;
+      specialEffect = { type: 'shield' };
     }
   }
 
-  // Check if reached goal
   if (newProgress === config.goalProgress) {
     bonusTurn = true;
   }
@@ -108,6 +152,7 @@ function executeMove(room, playerIndex, pawnIndex, diceValue) {
     eaten,
     bonusTurn,
     hasWon,
+    specialEffect,
   };
 }
 

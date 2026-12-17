@@ -149,10 +149,31 @@ export default function Board({
         {geom.track.map((pt, idx) => {
           const startOwnerIdx = boardConfig.startIndices.indexOf(idx);
           const isSafe = boardConfig.safeIndices.includes(idx);
+          const special = boardConfig.specialCells?.[idx];
           const ownerColor =
             startOwnerIdx !== -1 && players[startOwnerIdx]
               ? players[startOwnerIdx].color.hex
               : null;
+
+          let fill = ownerColor || (isSafe ? '#334155' : '#0f172a');
+          let stroke = isSafe ? '#fbbf24' : '#475569';
+          let icon = null;
+
+          if (!ownerColor && special === 'turbo') {
+            fill = '#422006';
+            stroke = '#f59e0b';
+            icon = '⚡';
+          } else if (!ownerColor && special === 'shield') {
+            fill = '#082f49';
+            stroke = '#38bdf8';
+            icon = '🛡️';
+          } else if (!ownerColor && special === 'reroll') {
+            fill = '#2e1065';
+            stroke = '#c084fc';
+            icon = '🎲';
+          } else if (isSafe && startOwnerIdx === -1) {
+            icon = '★';
+          }
 
           return (
             <g key={`track-${idx}`}>
@@ -160,19 +181,20 @@ export default function Board({
                 cx={pt.x}
                 cy={pt.y}
                 r={r}
-                fill={ownerColor || (isSafe ? '#334155' : '#0f172a')}
-                stroke={isSafe ? '#fbbf24' : '#475569'}
-                strokeWidth={isSafe ? 2 : 1.5}
+                fill={fill}
+                stroke={stroke}
+                strokeWidth={isSafe || special ? 2.2 : 1.5}
               />
-              {isSafe && startOwnerIdx === -1 && (
+              {icon && (
                 <text
                   x={pt.x}
-                  y={pt.y + 4}
+                  y={pt.y + 4.5}
                   textAnchor="middle"
                   fill="#fbbf24"
-                  fontSize="12"
+                  fontSize={special ? '12' : '12'}
+                  style={{ pointerEvents: 'none' }}
                 >
-                  ★
+                  {icon}
                 </text>
               )}
             </g>
@@ -267,6 +289,7 @@ export default function Board({
           const headR = pr * 0.54;
           const hopY = isAnimating ? anim.hopY : 0;
           const shadowScale = isAnimating ? anim.shadowScale : 1;
+          const isShielded = Boolean(player.shields?.[pawnIdx]);
 
           return (
             <g
@@ -277,6 +300,21 @@ export default function Board({
                 cursor: canMove ? 'pointer' : 'default',
               }}
             >
+              {/* Protective Shield Aura */}
+              {isShielded && (
+                <ellipse
+                  cx={0}
+                  cy={2}
+                  rx={pr * 1.1}
+                  ry={pr * 0.68}
+                  fill="rgba(56, 189, 248, 0.22)"
+                  stroke="#38bdf8"
+                  strokeWidth="2.5"
+                  strokeDasharray="4 2"
+                  style={{ pointerEvents: 'none' }}
+                />
+              )}
+
               {/* Clickable highlight ring on board */}
               {canMove && (
                 <ellipse

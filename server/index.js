@@ -53,6 +53,7 @@ function sanitizeRoom(room) {
       color: p.color,
       ready: p.ready,
       pawns: p.pawns,
+      shields: p.shields || [false, false, false, false],
       connected: p.connected,
     })),
   };
@@ -83,6 +84,10 @@ function startTurnTimer(room) {
 
 function advanceTurn(room) {
   room.currentTurnIndex = (room.currentTurnIndex + 1) % room.players.length;
+  const nextPlayer = room.players[room.currentTurnIndex];
+  if (nextPlayer) {
+    nextPlayer.shields = [false, false, false, false];
+  }
   room.diceValue = null;
   room.hasRolled = false;
   room.consecutiveSixes = 0;
@@ -129,9 +134,10 @@ function handleTurnTimeout(room) {
 }
 
 io.on('connection', (socket) => {
-  socket.on('create_room', ({ playerName, playerToken }, callback) => {
+  socket.on('create_room', ({ playerName, playerToken, gameMode }, callback) => {
     const name = (playerName || 'Igrač').trim().slice(0, 16);
     const token = playerToken || socket.id;
+    const mode = gameMode === 'arcade' ? 'arcade' : 'classic';
     const code = generateRoomCode();
     const room = {
       code,
@@ -141,8 +147,9 @@ io.on('connection', (socket) => {
       settings: {
         turnTimeSeconds: 20,
         fastMode: false,
+        gameMode: mode,
       },
-      boardConfig: getBoardConfig(2),
+      boardConfig: getBoardConfig(2, mode),
       players: [
         {
           id: socket.id,
@@ -151,6 +158,7 @@ io.on('connection', (socket) => {
           color: COLORS[0],
           ready: true,
           pawns: [-1, -1, -1, -1],
+          shields: [false, false, false, false],
           connected: true,
         },
       ],
@@ -209,10 +217,11 @@ io.on('connection', (socket) => {
       color,
       ready: false,
       pawns: [-1, -1, -1, -1],
+      shields: [false, false, false, false],
       connected: true,
     });
 
-    room.boardConfig = getBoardConfig(room.players.length);
+    room.boardConfig = getBoardConfig(room.players.length, room.settings.gameMode);
     socket.join(code);
     socket.data.roomCode = code;
 
@@ -259,6 +268,10 @@ io.on('connection', (socket) => {
     if (typeof settings.fastMode === 'boolean') {
       room.settings.fastMode = settings.fastMode;
     }
+    if (settings.gameMode === 'classic' || settings.gameMode === 'arcade') {
+      room.settings.gameMode = settings.gameMode;
+      room.boardConfig = getBoardConfig(room.players.length, room.settings.gameMode);
+    }
     io.to(room.code).emit('room_update', sanitizeRoom(room));
   });
 
@@ -267,7 +280,7 @@ io.on('connection', (socket) => {
     if (!room || room.status !== 'lobby' || room.hostId !== socket.id) return;
     if (room.players.length < 2) return;
 
-    room.boardConfig = getBoardConfig(room.players.length);
+    room.boardConfig = getBoardConfig(room.players.length, room.settings.gameMode);
     room.status = 'playing';
     room.currentTurnIndex = 0;
     room.diceValue = null;
@@ -277,6 +290,7 @@ io.on('connection', (socket) => {
 
     room.players.forEach((p) => {
       p.pawns = room.settings.fastMode ? [0, -1, -1, -1] : [-1, -1, -1, -1];
+      p.shields = [false, false, false, false];
     });
 
     startTurnTimer(room);
@@ -430,6 +444,7 @@ io.on('connection', (socket) => {
     room.consecutiveSixes = 0;
     room.players.forEach((p) => {
       p.pawns = [-1, -1, -1, -1];
+      p.shields = [false, false, false, false];
       p.ready = p.id === room.hostId;
     });
     io.to(room.code).emit('room_update', sanitizeRoom(room));
@@ -453,7 +468,7 @@ io.on('connection', (socket) => {
         room.hostToken = room.players[0].token;
         room.players[0].ready = true;
       }
-      room.boardConfig = getBoardConfig(room.players.length);
+      room.boardConfig = getBoardConfig(room.players.length, room.settings.gameMode);
       io.to(code).emit('room_update', sanitizeRoom(room));
     } else {
       const player = room.players.find((p) => p.id === socket.id);

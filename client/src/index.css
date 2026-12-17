@@ -921,3 +921,41 @@ input[type='text']:focus {
 .chat-send-btn:hover {
   background: #2563eb;
 }
+
+/* Mode Selector on Home Screen */
+.mode-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.mode-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  border: 1.5px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-option strong {
+  font-size: 0.88rem;
+  color: #f8fafc;
+}
+
+.mode-option span {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  line-height: 1.25;
+}
+
+.mode-option.active {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.16);
+}

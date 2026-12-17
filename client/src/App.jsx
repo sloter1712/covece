@@ -32,6 +32,7 @@ function getClientValidMoves(player, diceValue, boardConfig) {
 
 export default function App() {
   const [playerName, setPlayerName] = useState('');
+  const [selectedMode, setSelectedMode] = useState('classic');
   const [joinCode, setJoinCode] = useState('');
   const [error, setError] = useState('');
   const [room, setRoom] = useState(null);
@@ -119,9 +120,15 @@ export default function App() {
       }
     };
 
-    const onPawnMoved = ({ playerId, pawnIndex, oldProgress, newProgress, eaten, auto }) => {
+    const onPawnMoved = ({ playerId, pawnIndex, oldProgress, newProgress, eaten, auto, specialEffect }) => {
       if (eaten && eaten.length > 0) {
         setEventLog(`Pojeden pješak: ${eaten.map((e) => e.playerName).join(', ')}!`);
+      } else if (specialEffect?.type === 'turbo') {
+        setEventLog('⚡ Turbo polje! +3 polja napred!');
+      } else if (specialEffect?.type === 'reroll') {
+        setEventLog('🎲 Bonus polje — novo bacanje!');
+      } else if (specialEffect?.type === 'shield') {
+        setEventLog('🛡️ Štit aktiviran na 1 krug!');
       } else if (auto) {
         setEventLog('Automatski potez (isteklo vreme)');
       }
@@ -295,7 +302,11 @@ export default function App() {
     setError('');
     socket.emit(
       'create_room',
-      { playerName: playerName || 'Domaćin', playerToken: getPlayerToken() },
+      {
+        playerName: playerName || 'Domaćin',
+        playerToken: getPlayerToken(),
+        gameMode: selectedMode,
+      },
       (res) => {
         if (res.ok) {
           setMyId(socket.id);
@@ -442,6 +453,28 @@ export default function App() {
             />
           </div>
 
+          <div className="form-group">
+            <label>Izaberi mod igre</label>
+            <div className="mode-selector">
+              <button
+                type="button"
+                className={`mode-option ${selectedMode === 'classic' ? 'active' : ''}`}
+                onClick={() => setSelectedMode('classic')}
+              >
+                <strong>🎲 Običan mod</strong>
+                <span>Klasična pravila + sigurna polja</span>
+              </button>
+              <button
+                type="button"
+                className={`mode-option ${selectedMode === 'arcade' ? 'active' : ''}`}
+                onClick={() => setSelectedMode('arcade')}
+              >
+                <strong>⚡ Arkadni mod</strong>
+                <span>+3 Turbo, 🛡️ Štit, 🎲 Bonus bacanje</span>
+              </button>
+            </div>
+          </div>
+
           {error && <div className="error-box">{error}</div>}
 
           <button className="btn btn-primary btn-full" onClick={handleCreateRoom}>
@@ -509,8 +542,22 @@ export default function App() {
             ))}
           </div>
 
-          {isHost && (
+          {isHost ? (
             <div className="settings-box">
+              <div className="setting-item">
+                <span>
+                  <Sparkles size={16} /> Mod igre
+                </span>
+                <select
+                  value={room.settings.gameMode || 'classic'}
+                  onChange={(e) =>
+                    socket.emit('update_settings', { gameMode: e.target.value })
+                  }
+                >
+                  <option value="classic">🎲 Običan mod</option>
+                  <option value="arcade">⚡ Arkadni mod</option>
+                </select>
+              </div>
               <div className="setting-item">
                 <span>
                   <Clock size={16} /> Tajmer za potez
@@ -539,6 +586,15 @@ export default function App() {
                   }
                 />
               </label>
+            </div>
+          ) : (
+            <div className="settings-box">
+              <div className="setting-item">
+                <span>Mod igre</span>
+                <strong>
+                  {room.settings.gameMode === 'arcade' ? '⚡ Arkadni mod' : '🎲 Običan mod'}
+                </strong>
+              </div>
             </div>
           )}
 
