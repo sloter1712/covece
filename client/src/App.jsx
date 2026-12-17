@@ -3,6 +3,7 @@ import { Copy, Check, Users, Clock, Zap, Trophy, Play, Sparkles } from 'lucide-r
 import { socket } from './socket';
 import Board from './components/Board';
 import Dice from './components/Dice';
+import { getDiceAnchor } from './boardGeometry';
 
 const EMOJIS = ['😂', '😡', '😭', '👏', '🔥', '🎲'];
 
@@ -323,9 +324,53 @@ export default function App() {
     );
   }
 
-  // 3. GAME SCREEN
+  // 3. GAME SCREEN (Full-focus centered board, no side menu)
+  const diceAnchor = getDiceAnchor(room.currentTurnIndex, room.boardConfig);
+
   return (
-    <div className="game-layout">
+    <div className="game-stage">
+      {/* Compact Top HUD */}
+      <header className="top-hud">
+        <div className="hud-left">
+          <span className="room-pill">Soba {room.code}</span>
+          <div className="turn-pill">
+            <span
+              className="color-dot"
+              style={{ backgroundColor: currentPlayer?.color.hex }}
+            />
+            <strong>{currentPlayer?.name}</strong>
+            {isMyTurn && <span className="you-tag">TVOJ RED</span>}
+          </div>
+          <span className="timer-badge">
+            <Clock size={14} /> {timeLeft}s
+          </span>
+        </div>
+
+        <div className="hud-players">
+          {room.players.map((p, idx) => (
+            <div
+              key={p.id}
+              className={`hud-player-chip ${idx === room.currentTurnIndex ? 'active' : ''}`}
+            >
+              <span className="color-dot" style={{ backgroundColor: p.color.hex }} />
+              <span>{p.name}</span>
+              <span className="chip-score">
+                {p.pawns.filter((prog) => prog === room.boardConfig.goalProgress).length}/4
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="view-toggle-inline"
+          onClick={() => setIs3D((v) => !v)}
+        >
+          {is3D ? '🎲 3D' : '🗺️ 2D'}
+        </button>
+      </header>
+
+      {/* Main Board + Floating 3D Dice next to active player's house */}
       <div className="board-section">
         <Board
           room={room}
@@ -335,13 +380,29 @@ export default function App() {
           onMovePawn={(pawnIndex) => socket.emit('move_pawn', { pawnIndex })}
         />
 
-        <button
-          type="button"
-          className="view-toggle-btn"
-          onClick={() => setIs3D((v) => !v)}
+        <div
+          className="floating-dice-slot"
+          style={{ left: diceAnchor.left, top: diceAnchor.top }}
         >
-          {is3D ? '🎲 3D Prikaz' : '🗺️ 2D Prikaz'}
-        </button>
+          <Dice
+            value={room.diceValue}
+            rolling={rolling}
+            canRoll={isMyTurn && !room.hasRolled}
+            onRoll={() => socket.emit('roll_dice')}
+          />
+          <span
+            className="dice-status-pill"
+            style={{ borderColor: currentPlayer?.color.hex }}
+          >
+            {isMyTurn
+              ? !room.hasRolled
+                ? 'Baci!'
+                : validMoves.length > 0
+                ? 'Izaberi'
+                : '...'
+              : currentPlayer?.name}
+          </span>
+        </div>
 
         {/* Floating Reactions */}
         <div className="reactions-overlay">
@@ -356,74 +417,21 @@ export default function App() {
         </div>
       </div>
 
-      <aside className="side-panel">
-        <div className="panel-card turn-card">
-          <div className="turn-header">
-            <span className="muted-label">NA POTEZU</span>
-            <span className="timer-badge">
-              <Clock size={14} /> {timeLeft}s
-            </span>
-          </div>
-          <div className="current-player-banner">
-            <span
-              className="color-dot lg"
-              style={{ backgroundColor: currentPlayer?.color.hex }}
-            />
-            <strong>{currentPlayer?.name}</strong>
-            {isMyTurn && <span className="you-tag">TVOJ RED</span>}
-          </div>
-
-          <div className="dice-area">
-            <Dice
-              value={room.diceValue}
-              rolling={rolling}
-              canRoll={isMyTurn && !room.hasRolled}
-              onRoll={() => socket.emit('roll_dice')}
-            />
-            <p className="dice-hint">
-              {isMyTurn
-                ? !room.hasRolled
-                  ? 'Klikni na kockicu!'
-                  : validMoves.length > 0
-                  ? 'Izaberi pješaka koji svetli'
-                  : 'Nema validnih poteza...'
-                : `Čeka se ${currentPlayer?.name}...`}
-            </p>
-          </div>
-          {eventLog && <div className="event-log">{eventLog}</div>}
-        </div>
-
-        <div className="panel-card">
-          <span className="muted-label">BRZE REAKCIJE</span>
-          <div className="emoji-bar">
-            {EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                className="emoji-btn"
-                onClick={() => socket.emit('send_reaction', { emoji })}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="panel-card players-mini">
-          <span className="muted-label">IGRAČI ({room.code})</span>
-          {room.players.map((p, idx) => (
-            <div
-              key={p.id}
-              className={`mini-player ${idx === room.currentTurnIndex ? 'active' : ''}`}
+      {/* Compact Bottom Reactions & Log */}
+      <footer className="bottom-hud">
+        <div className="emoji-bar-inline">
+          {EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              className="emoji-btn"
+              onClick={() => socket.emit('send_reaction', { emoji })}
             >
-              <span className="color-dot" style={{ backgroundColor: p.color.hex }} />
-              <span className="mini-name">{p.name}</span>
-              <span className="mini-score">
-                {p.pawns.filter((prog) => prog === room.boardConfig.goalProgress).length}/4
-              </span>
-            </div>
+              {emoji}
+            </button>
           ))}
         </div>
-      </aside>
+        {eventLog && <div className="event-log-inline">{eventLog}</div>}
+      </footer>
 
       {room.status === 'finished' && room.winner && (
         <div className="modal-backdrop">

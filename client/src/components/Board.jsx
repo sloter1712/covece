@@ -163,13 +163,13 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
             room.hasRolled &&
             validMoves.includes(pawnIdx);
 
-          const s = count > 1 && progress !== -1 ? 0.85 : 1;
+          const s = count > 1 && progress !== -1 ? 0.92 : 1.12;
           const pr = r * s;
-          const baseRx = pr * 0.78;
-          const baseRy = pr * 0.44;
-          const neckY = -pr * 1.15;
-          const headY = -pr * 1.52;
-          const headR = pr * 0.5;
+          const baseRx = pr * 0.82;
+          const baseRy = pr * 0.48;
+          const neckY = -pr * 1.32;
+          const headY = -pr * 1.72;
+          const headR = pr * 0.54;
 
           return (
             <g
@@ -185,10 +185,10 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
               {canMove && (
                 <ellipse
                   cx={0}
-                  cy={2}
-                  rx={pr * 1.15}
-                  ry={pr * 0.72}
-                  fill="rgba(255,255,255,0.18)"
+                  cy={3}
+                  rx={pr * 1.2}
+                  ry={pr * 0.76}
+                  fill="rgba(255,255,255,0.22)"
                   stroke="#ffffff"
                   strokeWidth="3"
                   className="pulse-ring"
@@ -198,25 +198,25 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
 
               {/* Cast 3D Shadow on the board */}
               <ellipse
-                cx={4}
-                cy={5}
-                rx={baseRx * 1.12}
-                ry={baseRy * 1.15}
-                fill="rgba(0,0,0,0.52)"
+                cx={6}
+                cy={7}
+                rx={baseRx * 1.18}
+                ry={baseRy * 1.2}
+                fill="rgba(0,0,0,0.58)"
                 style={{ pointerEvents: 'none' }}
               />
 
               {/* 3D Standing Pawn Group (bobs when movable) */}
               <g className={canMove ? 'pawn-3d-bob' : ''}>
-                {/* Pedestal underside rim (gives 3D thickness) */}
+                {/* Pedestal underside rim (gives thick 3D base) */}
                 <ellipse
                   cx={0}
-                  cy={3}
+                  cy={5}
                   rx={baseRx}
                   ry={baseRy}
                   fill={player.color.dark || player.color.hex}
-                  stroke="#0f172a"
-                  strokeWidth="1.2"
+                  stroke="#020617"
+                  strokeWidth="1.5"
                 />
 
                 {/* Pedestal top surface */}
@@ -226,26 +226,28 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
                   rx={baseRx}
                   ry={baseRy}
                   fill={`url(#pawn-body-${player.id})`}
-                  stroke="rgba(255,255,255,0.55)"
-                  strokeWidth="1"
+                  stroke="rgba(255,255,255,0.75)"
+                  strokeWidth="1.2"
                 />
 
                 {/* Conical 3D Body */}
                 <path
-                  d={`M ${-baseRx * 0.68} 0 Q ${-pr * 0.34} ${neckY * 0.55} ${-pr * 0.28} ${neckY} L ${pr * 0.28} ${neckY} Q ${pr * 0.34} ${neckY * 0.55} ${baseRx * 0.68} 0 Z`}
+                  d={`M ${-baseRx * 0.72} 0 Q ${-pr * 0.32} ${neckY * 0.52} ${-pr * 0.28} ${neckY} L ${pr * 0.28} ${neckY} Q ${pr * 0.32} ${neckY * 0.52} ${baseRx * 0.72} 0 Z`}
                   fill={`url(#pawn-body-${player.id})`}
-                  stroke="rgba(15,23,42,0.45)"
-                  strokeWidth="1"
+                  stroke="#020617"
+                  strokeWidth="1.2"
                 />
 
                 {/* Collar ring */}
                 <ellipse
                   cx={0}
                   cy={neckY}
-                  rx={pr * 0.36}
-                  ry={pr * 0.16}
+                  rx={pr * 0.4}
+                  ry={pr * 0.18}
                   fill={player.color.light || '#ffffff'}
-                  fillOpacity="0.55"
+                  fillOpacity="0.65"
+                  stroke="rgba(15,23,42,0.4)"
+                  strokeWidth="0.8"
                 />
 
                 {/* 3D Spherical Head */}
@@ -254,17 +256,17 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
                   cy={headY}
                   r={headR}
                   fill={`url(#pawn-head-${player.id})`}
-                  stroke="rgba(255,255,255,0.65)"
-                  strokeWidth="1.2"
+                  stroke="#020617"
+                  strokeWidth="1.3"
                 />
 
                 {/* Crisp Specular Shine */}
                 <circle
                   cx={-headR * 0.32}
                   cy={headY - headR * 0.32}
-                  r={headR * 0.2}
+                  r={headR * 0.24}
                   fill="#ffffff"
-                  fillOpacity="0.8"
+                  fillOpacity="0.88"
                   style={{ pointerEvents: 'none' }}
                 />
               </g>
