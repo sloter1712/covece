@@ -43,6 +43,7 @@ export default function App() {
   const [eventLog, setEventLog] = useState('');
   const [is3D, setIs3D] = useState(true);
   const [pawnAnims, setPawnAnims] = useState({});
+  const [lastDice, setLastDice] = useState(1);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
@@ -100,11 +101,15 @@ export default function App() {
     const onConnect = () => tryReconnect();
     const onRoomUpdate = (updatedRoom) => {
       setRoom(updatedRoom);
+      if (updatedRoom.diceValue) {
+        setLastDice(updatedRoom.diceValue);
+      }
     };
     const onDiceRolled = ({ diceValue, auto }) => {
+      setLastDice(diceValue);
       setRolling(true);
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
-      rollTimeoutRef.current = setTimeout(() => setRolling(false), 480);
+      rollTimeoutRef.current = setTimeout(() => setRolling(false), 380);
       setEventLog(auto ? `Vreme isteklo — bačeno: ${diceValue}` : `Bačena je kockica: ${diceValue}`);
     };
     const cancelPawnAnim = () => {
@@ -628,7 +633,7 @@ export default function App() {
           }}
         >
           <Dice
-            value={room.diceValue}
+            value={room.diceValue || lastDice}
             rolling={rolling}
             canRoll={isMyTurn && !room.hasRolled}
             onRoll={() => socket.emit('roll_dice')}

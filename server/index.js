@@ -314,7 +314,7 @@ io.on('connection', (socket) => {
           advanceTurn(room);
           io.to(room.code).emit('room_update', sanitizeRoom(room));
         }
-      }, 1000);
+      }, 1500);
       return;
     }
 
@@ -326,7 +326,7 @@ io.on('connection', (socket) => {
           advanceTurn(room);
           io.to(room.code).emit('room_update', sanitizeRoom(room));
         }
-      }, 1000);
+      }, 1500);
     } else {
       // Give the player fresh time to choose which pawn to move
       startTurnTimer(room);

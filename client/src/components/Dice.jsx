@@ -6,7 +6,7 @@ const FACE_ROTATIONS = {
   3: 'rotateX(0deg) rotateY(-90deg)',
   4: 'rotateX(0deg) rotateY(90deg)',
   5: 'rotateX(90deg) rotateY(0deg)',
-  6: 'rotateX(180deg) rotateY(0deg)',
+  6: 'rotateX(0deg) rotateY(180deg)',
 };
 
 const PIPS = {
@@ -30,10 +30,7 @@ function DiceFace({ num, className }) {
 }
 
 export default function Dice({ value, rolling, canRoll, onRoll }) {
-  const isIdle = !value && !rolling;
-  const targetTransform = isIdle
-    ? 'rotateX(-24deg) rotateY(34deg)'
-    : FACE_ROTATIONS[value];
+  const targetTransform = FACE_ROTATIONS[value || 1];
 
   return (
     <div className="dice-holder">
