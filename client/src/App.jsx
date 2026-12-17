@@ -1,10 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Check, Users, Clock, Zap, Trophy, Play, Sparkles } from 'lucide-react';
 import { socket } from './socket';
 import Board from './components/Board';
 import Dice from './components/Dice';
 
 const EMOJIS = ['😂', '😡', '😭', '👏', '🔥', '🎲'];
+
+function getPlayerToken() {
+  let token = sessionStorage.getItem('nlsc_player_token');
+  if (!token) {
+    token = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    sessionStorage.setItem('nlsc_player_token', token);
+  }
+  return token;
+}
 
 function getClientValidMoves(player, diceValue, boardConfig) {
   if (!player || !diceValue) return [];
@@ -32,24 +41,49 @@ export default function App() {
   const [reactions, setReactions] = useState([]);
   const [eventLog, setEventLog] = useState('');
   const [is3D, setIs3D] = useState(true);
+  const roomCodeRef = useRef(sessionStorage.getItem('nlsc_room_code') || '');
+  const rollTimeoutRef = useRef(null);
 
   useEffect(() => {
-    if (socket.connected && socket.id) {
+    const token = getPlayerToken();
+
+    const tryReconnect = () => {
       setMyId(socket.id);
+      if (roomCodeRef.current) {
+        socket.emit(
+          'reconnect_room',
+          { roomCode: roomCodeRef.current, playerToken: token },
+          (res) => {
+            if (res?.ok && res.room) {
+              setRoom(res.room);
+            } else {
+              roomCodeRef.current = '';
+              sessionStorage.removeItem('nlsc_room_code');
+            }
+          }
+        );
+      }
+    };
+
+    if (socket.connected && socket.id) {
+      tryReconnect();
     }
-    const onConnect = () => setMyId(socket.id);
+
+    const onConnect = () => tryReconnect();
     const onRoomUpdate = (updatedRoom) => {
       setRoom(updatedRoom);
-      setRolling(false);
     };
-    const onDiceRolled = ({ diceValue }) => {
+    const onDiceRolled = ({ diceValue, auto }) => {
       setRolling(true);
-      setTimeout(() => setRolling(false), 450);
-      setEventLog(`Bačena je kockica: ${diceValue}`);
+      if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
+      rollTimeoutRef.current = setTimeout(() => setRolling(false), 480);
+      setEventLog(auto ? `Vreme isteklo — bačeno: ${diceValue}` : `Bačena je kockica: ${diceValue}`);
     };
-    const onPawnMoved = ({ eaten }) => {
+    const onPawnMoved = ({ eaten, auto }) => {
       if (eaten && eaten.length > 0) {
         setEventLog(`Pojeden pješak: ${eaten.map((e) => e.playerName).join(', ')}!`);
+      } else if (auto) {
+        setEventLog('Automatski potez (isteklo vreme)');
       }
     };
     const onReaction = (reaction) => {
@@ -71,6 +105,7 @@ export default function App() {
       socket.off('dice_rolled', onDiceRolled);
       socket.off('pawn_moved', onPawnMoved);
       socket.off('reaction_received', onReaction);
+      if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
     };
   }, []);
 
@@ -91,12 +126,18 @@ export default function App() {
   const handleCreateRoom = (e) => {
     e.preventDefault();
     setError('');
-    socket.emit('create_room', { playerName: playerName || 'Domaćin' }, (res) => {
-      if (res.ok) {
-        setMyId(socket.id);
-        setRoom(res.room);
-      } else setError(res.error || 'Greška pri kreiranju sobe.');
-    });
+    socket.emit(
+      'create_room',
+      { playerName: playerName || 'Domaćin', playerToken: getPlayerToken() },
+      (res) => {
+        if (res.ok) {
+          setMyId(socket.id);
+          roomCodeRef.current = res.room.code;
+          sessionStorage.setItem('nlsc_room_code', res.room.code);
+          setRoom(res.room);
+        } else setError(res.error || 'Greška pri kreiranju sobe.');
+      }
+    );
   };
 
   const handleJoinRoom = (e) => {
@@ -106,12 +147,18 @@ export default function App() {
       setError('Unesi četvorocifreni kod sobe.');
       return;
     }
-    socket.emit('join_room', { roomCode: joinCode.trim(), playerName }, (res) => {
-      if (res.ok) {
-        setMyId(socket.id);
-        setRoom(res.room);
-      } else setError(res.error || 'Neuspešno pridruživanje.');
-    });
+    socket.emit(
+      'join_room',
+      { roomCode: joinCode.trim(), playerName, playerToken: getPlayerToken() },
+      (res) => {
+        if (res.ok) {
+          setMyId(socket.id);
+          roomCodeRef.current = res.room.code;
+          sessionStorage.setItem('nlsc_room_code', res.room.code);
+          setRoom(res.room);
+        } else setError(res.error || 'Neuspešno pridruživanje.');
+      }
+    );
   };
 
   const copyCode = () => {

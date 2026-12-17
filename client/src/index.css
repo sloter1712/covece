@@ -627,3 +627,7 @@ input[type='text']:focus {
 .face-4 { transform: rotateY(-90deg) translateZ(36px); }
 .face-5 { transform: rotateX(-90deg) translateZ(36px); }
 .face-6 { transform: rotateY(180deg) translateZ(36px); }
+
+.dice-idle {
+  opacity: 0.72;
+}

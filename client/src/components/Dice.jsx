@@ -30,14 +30,15 @@ function DiceFace({ num, className }) {
 }
 
 export default function Dice({ value, rolling, canRoll, onRoll }) {
-  const targetTransform = FACE_ROTATIONS[value || 6];
+  const targetTransform = FACE_ROTATIONS[value || 1];
+  const isIdle = !value && !rolling;
 
   return (
     <button
       type="button"
       onClick={onRoll}
       disabled={!canRoll || rolling}
-      className={`dice-3d-btn ${canRoll ? 'dice-active' : ''}`}
+      className={`dice-3d-btn ${canRoll ? 'dice-active' : ''} ${isIdle ? 'dice-idle' : ''}`}
       title={canRoll ? 'Klikni da baciš kockicu' : 'Sačekaj svoj red'}
     >
       <div

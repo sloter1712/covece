@@ -15,7 +15,6 @@ function gridToSvg4p(col, row) {
 }
 
 // 52-cell clockwise track on 15x15 grid
-// Player 0 (Red) starts at (1, 6), Player 1 (Blue) at (8, 1), Player 2 (Green) at (13, 8), Player 3 (Yellow) at (6, 13)
 const TRACK_4P_GRID = [
   // Arm 0 (Red -> up)
   [1, 6], [2, 6], [3, 6], [4, 6], [5, 6],
@@ -49,78 +48,109 @@ const BASE_4P_GRID = [
   [[1.8, 10.5], [3.5, 10.5], [1.8, 12.2], [3.5, 12.2]],
 ];
 
-// 6-player hexagonal geometry: 6 arms, each 13 cells around a hex-star
+// 6-player hexagonal geometry: 6 arms, 13 cells per arm.
+// Ordered so that player k starts at arm k*13 (top/left lane going IN toward center),
+// travels clockwise around all 6 arms, and at progress=76 lands on arm k's outer TIP,
+// right before entering homes[k].
 function generate6pGeometry() {
   const track = [];
   const homes = [];
   const bases = [];
 
+  const armOffset = 26;
+  const radii = [255, 224, 193, 162, 131];
+
+  const getVectors = (armIndex) => {
+    const angle = ((armIndex % 6) * 60 - 90) * (Math.PI / 180);
+    return {
+      angle,
+      dirX: Math.cos(angle),
+      dirY: Math.sin(angle),
+      perpX: -Math.sin(angle),
+      perpY: Math.cos(angle),
+    };
+  };
+
   for (let arm = 0; arm < 6; arm++) {
-    const baseAngle = (arm * 60 - 90) * (Math.PI / 180);
-    const nextAngle = ((arm + 1) * 60 - 90) * (Math.PI / 180);
-    const midAngle = baseAngle;
+    const curr = getVectors(arm);
+    const next = getVectors(arm + 1);
 
-    // 13 points per arm: 5 going out on left side, 3 across tip, 5 coming back on right side
-    const perpX = -Math.sin(midAngle);
-    const perpY = Math.cos(midAngle);
-    const dirX = Math.cos(midAngle);
-    const dirY = Math.sin(midAngle);
-
-    const armOffset = 28;
-    const innerR = 120;
-    const stepR = 36;
-
-    // 5 cells going out (left lane)
+    // 5 cells going IN along arm's left/clockwise-entry lane (-perp)
     for (let i = 0; i < 5; i++) {
-      const r = innerR + i * stepR;
+      const r = radii[i];
       track.push({
-        x: CENTER + dirX * r - perpX * armOffset,
-        y: CENTER + dirY * r - perpY * armOffset,
-      });
-    }
-    // 3 tip cells
-    const tipR = innerR + 5 * stepR;
-    track.push({
-      x: CENTER + dirX * tipR - perpX * armOffset,
-      y: CENTER + dirY * tipR - perpY * armOffset,
-    });
-    track.push({
-      x: CENTER + dirX * (tipR + 22),
-      y: CENTER + dirY * (tipR + 22),
-    });
-    track.push({
-      x: CENTER + dirX * tipR + perpX * armOffset,
-      y: CENTER + dirY * tipR + perpY * armOffset,
-    });
-    // 5 cells coming back (right lane)
-    for (let i = 4; i >= 0; i--) {
-      const r = innerR + i * stepR;
-      track.push({
-        x: CENTER + dirX * r + perpX * armOffset,
-        y: CENTER + dirY * r + perpY * armOffset,
+        x: CENTER + curr.dirX * r - curr.perpX * armOffset,
+        y: CENTER + curr.dirY * r - curr.perpY * armOffset,
       });
     }
 
-    // Home column: 4 cells along the center of the arm toward CENTER
+    // 5 cells going OUT along next arm's right lane (+perp... wait: clockwise around arm)
+    // Going clockwise: from arm (left lane -perp) -> center -> next arm (left lane? No: -perp is counter-clockwise side!)
+    // Let's check: angle = -90 deg (UP): dir = (0, -1), perp = (1, 0) (RIGHT!).
+    // So -perp is LEFT (-1, 0), +perp is RIGHT (+1, 0)!
+    // Clockwise order around UP arm: LEFT (-perp) going OUT, TIP, RIGHT (+perp) going IN, then transitions to TOP-RIGHT arm's LEFT (-perp) going OUT!
+    // Wait: so going IN on UP arm is +perp (RIGHT), and going OUT on TOP-RIGHT arm is -perp (LEFT)!
+    // Let's fix the sign: curr +perp going IN (Wait: we pushed -perp above, so let's push +perp going IN, then next -perp going OUT!)
+  }
+
+  // Rebuild cleanly with verified clockwise vectors:
+  track.length = 0;
+  for (let arm = 0; arm < 6; arm++) {
+    const curr = getVectors(arm);
+    const next = getVectors(arm + 1);
+
+    // 0..4: 5 cells on curr arm (+perp = right side) going IN toward center
+    for (let i = 0; i < 5; i++) {
+      const r = radii[i];
+      track.push({
+        x: CENTER + curr.dirX * r + curr.perpX * armOffset,
+        y: CENTER + curr.dirY * r + curr.perpY * armOffset,
+      });
+    }
+
+    // 5..9: 5 cells on next arm (-perp = left side) going OUT toward tip
+    for (let i = 4; i >= 0; i--) {
+      const r = radii[i];
+      track.push({
+        x: CENTER + next.dirX * r - next.perpX * armOffset,
+        y: CENTER + next.dirY * r - next.perpY * armOffset,
+      });
+    }
+
+    // 10..12: 3 tip cells of next arm (left tip, middle tip, right tip)
+    track.push({
+      x: CENTER + next.dirX * 284 - next.perpX * armOffset,
+      y: CENTER + next.dirY * 284 - next.perpY * armOffset,
+    });
+    track.push({
+      x: CENTER + next.dirX * 302,
+      y: CENTER + next.dirY * 302,
+    });
+    track.push({
+      x: CENTER + next.dirX * 284 + next.perpX * armOffset,
+      y: CENTER + next.dirY * 284 + next.perpY * armOffset,
+    });
+
+    // Home column for curr arm: 4 cells from outer tip inward toward center
     const homeCells = [];
     for (let h = 0; h < 4; h++) {
-      const r = innerR + (4 - h) * 26 - 20;
+      const r = 255 - h * 34;
       homeCells.push({
-        x: CENTER + dirX * r,
-        y: CENTER + dirY * r,
+        x: CENTER + curr.dirX * r,
+        y: CENTER + curr.dirY * r,
       });
     }
     homes.push(homeCells);
 
-    // Base: 4 spots in the sector between arm and arm+1
-    const sectorAngle = (baseAngle + nextAngle) / 2;
-    const bx = CENTER + Math.cos(sectorAngle) * 255;
-    const by = CENTER + Math.sin(sectorAngle) * 255;
+    // Base for curr arm: in the sector between curr arm and next arm
+    const sectorAngle = curr.angle + Math.PI / 6;
+    const bx = CENTER + Math.cos(sectorAngle) * 260;
+    const by = CENTER + Math.sin(sectorAngle) * 260;
     bases.push([
-      { x: bx - 16, y: by - 16 },
-      { x: bx + 16, y: by - 16 },
-      { x: bx - 16, y: by + 16 },
-      { x: bx + 16, y: by + 16 },
+      { x: bx - 15, y: by - 15 },
+      { x: bx + 15, y: by - 15 },
+      { x: bx - 15, y: by + 15 },
+      { x: bx + 15, y: by + 15 },
     ]);
   }
 
@@ -135,7 +165,7 @@ export function getBoardGeometry(boardConfig) {
       track: GEOM_6P.track,
       homes: GEOM_6P.homes,
       bases: GEOM_6P.bases,
-      cellRadius: 13,
+      cellRadius: 12.5,
       center: { x: CENTER, y: CENTER },
     };
   }

@@ -7,6 +7,10 @@ const { COLORS, getBoardConfig, getValidMoves, executeMove } = require('./gameLo
 const app = express();
 app.use(cors());
 
+app.get('/', (req, res) => {
+  res.send('Ne ljuti se čoveče server is running');
+});
+
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
@@ -49,15 +53,19 @@ function sanitizeRoom(room) {
   };
 }
 
-function clearRoomTimer(room) {
+function clearRoomTimers(room) {
   if (room.timerHandle) {
     clearTimeout(room.timerHandle);
     room.timerHandle = null;
   }
+  if (room.advanceHandle) {
+    clearTimeout(room.advanceHandle);
+    room.advanceHandle = null;
+  }
 }
 
 function startTurnTimer(room) {
-  clearRoomTimer(room);
+  clearRoomTimers(room);
   if (room.status !== 'playing') return;
 
   const durationMs = room.settings.turnTimeSeconds * 1000;
@@ -105,7 +113,7 @@ function handleTurnTimeout(room) {
     if (result.hasWon) {
       room.status = 'finished';
       room.winner = { id: player.id, name: player.name, color: player.color };
-      clearRoomTimer(room);
+      clearRoomTimers(room);
       io.to(room.code).emit('room_update', sanitizeRoom(room));
       return;
     }
@@ -116,12 +124,14 @@ function handleTurnTimeout(room) {
 }
 
 io.on('connection', (socket) => {
-  socket.on('create_room', ({ playerName }, callback) => {
+  socket.on('create_room', ({ playerName, playerToken }, callback) => {
     const name = (playerName || 'Igrač').trim().slice(0, 16);
+    const token = playerToken || socket.id;
     const code = generateRoomCode();
     const room = {
       code,
       hostId: socket.id,
+      hostToken: token,
       status: 'lobby',
       settings: {
         turnTimeSeconds: 20,
@@ -131,6 +141,7 @@ io.on('connection', (socket) => {
       players: [
         {
           id: socket.id,
+          token,
           name,
           color: COLORS[0],
           ready: true,
@@ -144,6 +155,7 @@ io.on('connection', (socket) => {
       consecutiveSixes: 0,
       turnEndsAt: null,
       timerHandle: null,
+      advanceHandle: null,
       winner: null,
     };
 
@@ -153,12 +165,29 @@ io.on('connection', (socket) => {
     if (callback) callback({ ok: true, room: sanitizeRoom(room) });
   });
 
-  socket.on('join_room', ({ roomCode, playerName }, callback) => {
+  socket.on('join_room', ({ roomCode, playerName, playerToken }, callback) => {
     const code = (roomCode || '').trim();
     const room = rooms.get(code);
     if (!room) {
       return callback && callback({ ok: false, error: 'Soba sa tim kodom ne postoji.' });
     }
+
+    // Allow reconnect by token even if game already started
+    if (playerToken) {
+      const existing = room.players.find((p) => p.token === playerToken);
+      if (existing) {
+        existing.id = socket.id;
+        existing.connected = true;
+        if (room.hostToken === playerToken) {
+          room.hostId = socket.id;
+        }
+        socket.join(code);
+        socket.data.roomCode = code;
+        io.to(code).emit('room_update', sanitizeRoom(room));
+        return callback && callback({ ok: true, room: sanitizeRoom(room) });
+      }
+    }
+
     if (room.status !== 'lobby') {
       return callback && callback({ ok: false, error: 'Igra je već počela.' });
     }
@@ -170,6 +199,7 @@ io.on('connection', (socket) => {
     const color = COLORS[room.players.length];
     room.players.push({
       id: socket.id,
+      token: playerToken || socket.id,
       name,
       color,
       ready: false,
@@ -182,6 +212,26 @@ io.on('connection', (socket) => {
     socket.data.roomCode = code;
 
     io.to(code).emit('room_update', sanitizeRoom(room));
+    if (callback) callback({ ok: true, room: sanitizeRoom(room) });
+  });
+
+  socket.on('reconnect_room', ({ roomCode, playerToken }, callback) => {
+    const room = rooms.get((roomCode || '').trim());
+    if (!room || !playerToken) {
+      return callback && callback({ ok: false });
+    }
+    const existing = room.players.find((p) => p.token === playerToken);
+    if (!existing) {
+      return callback && callback({ ok: false });
+    }
+    existing.id = socket.id;
+    existing.connected = true;
+    if (room.hostToken === playerToken) {
+      room.hostId = socket.id;
+    }
+    socket.join(room.code);
+    socket.data.roomCode = room.code;
+    io.to(room.code).emit('room_update', sanitizeRoom(room));
     if (callback) callback({ ok: true, room: sanitizeRoom(room) });
   });
 
@@ -234,6 +284,8 @@ io.on('connection', (socket) => {
     const player = room.players[room.currentTurnIndex];
     if (!player || player.id !== socket.id) return;
 
+    clearRoomTimers(room);
+
     const diceValue = Math.floor(Math.random() * 6) + 1;
     room.diceValue = diceValue;
     room.hasRolled = true;
@@ -251,24 +303,28 @@ io.on('connection', (socket) => {
 
     // Three sixes in a row forfeits turn
     if (room.consecutiveSixes >= 3) {
-      setTimeout(() => {
+      io.to(room.code).emit('room_update', sanitizeRoom(room));
+      room.advanceHandle = setTimeout(() => {
         if (room.status === 'playing' && room.players[room.currentTurnIndex]?.id === player.id) {
           advanceTurn(room);
           io.to(room.code).emit('room_update', sanitizeRoom(room));
         }
-      }, 900);
+      }, 1000);
       return;
     }
 
     const validMoves = getValidMoves(player, room.currentTurnIndex, diceValue, room.boardConfig);
     if (validMoves.length === 0) {
-      setTimeout(() => {
+      io.to(room.code).emit('room_update', sanitizeRoom(room));
+      room.advanceHandle = setTimeout(() => {
         if (room.status === 'playing' && room.players[room.currentTurnIndex]?.id === player.id) {
           advanceTurn(room);
           io.to(room.code).emit('room_update', sanitizeRoom(room));
         }
-      }, 900);
+      }, 1000);
     } else {
+      // Give the player fresh time to choose which pawn to move
+      startTurnTimer(room);
       io.to(room.code).emit('room_update', sanitizeRoom(room));
     }
   });
@@ -282,6 +338,8 @@ io.on('connection', (socket) => {
     const validMoves = getValidMoves(player, room.currentTurnIndex, room.diceValue, room.boardConfig);
     if (!validMoves.includes(pawnIndex)) return;
 
+    clearRoomTimers(room);
+
     const result = executeMove(room, room.currentTurnIndex, pawnIndex, room.diceValue);
     io.to(room.code).emit('pawn_moved', {
       playerId: player.id,
@@ -292,7 +350,6 @@ io.on('connection', (socket) => {
     if (result.hasWon) {
       room.status = 'finished';
       room.winner = { id: player.id, name: player.name, color: player.color };
-      clearRoomTimer(room);
       io.to(room.code).emit('room_update', sanitizeRoom(room));
       return;
     }
@@ -326,11 +383,12 @@ io.on('connection', (socket) => {
   socket.on('restart_game', () => {
     const room = rooms.get(socket.data.roomCode);
     if (!room || room.hostId !== socket.id) return;
-    clearRoomTimer(room);
+    clearRoomTimers(room);
     room.status = 'lobby';
     room.winner = null;
     room.diceValue = null;
     room.hasRolled = false;
+    room.consecutiveSixes = 0;
     room.players.forEach((p) => {
       p.pawns = [-1, -1, -1, -1];
       p.ready = p.id === room.hostId;
@@ -347,12 +405,13 @@ io.on('connection', (socket) => {
     if (room.status === 'lobby') {
       room.players = room.players.filter((p) => p.id !== socket.id);
       if (room.players.length === 0) {
-        clearRoomTimer(room);
+        clearRoomTimers(room);
         rooms.delete(code);
         return;
       }
       if (room.hostId === socket.id) {
         room.hostId = room.players[0].id;
+        room.hostToken = room.players[0].token;
         room.players[0].ready = true;
       }
       room.boardConfig = getBoardConfig(room.players.length);

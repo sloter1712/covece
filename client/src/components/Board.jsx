@@ -116,9 +116,33 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
         })}
 
         {/* Pawns */}
-        {players.map((player, pIdx) =>
-          player.pawns.map((progress, pawnIdx) => {
-            const pos = getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
+        {(() => {
+          // Group pawns that share the exact same coordinate so we can offset them slightly
+          const coordGroups = new Map();
+          const pawnItems = [];
+
+          players.forEach((player, pIdx) => {
+            player.pawns.forEach((progress, pawnIdx) => {
+              const basePos = getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
+              const key = `${Math.round(basePos.x)},${Math.round(basePos.y)}`;
+              if (!coordGroups.has(key)) coordGroups.set(key, []);
+              const slotIndex = coordGroups.get(key).length;
+              coordGroups.get(key).push(slotIndex);
+              pawnItems.push({ player, pIdx, progress, pawnIdx, basePos, key, slotIndex });
+            });
+          });
+
+          return pawnItems.map(({ player, progress, pawnIdx, basePos, key, slotIndex }) => {
+            const count = coordGroups.get(key).length;
+            let pos = basePos;
+            if (count > 1 && progress !== -1 && progress !== boardConfig.goalProgress) {
+              const angle = (slotIndex / count) * Math.PI * 2;
+              pos = {
+                x: basePos.x + Math.cos(angle) * 6,
+                y: basePos.y + Math.sin(angle) * 6,
+              };
+            }
+
             const canMove =
               isMyTurn &&
               player.id === myId &&
@@ -139,8 +163,8 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
                   <circle
                     cx={0}
                     cy={0}
-                    r={geom.cellRadius * 1.08}
-                    fill="none"
+                    r={geom.cellRadius * 1.15}
+                    fill="rgba(255,255,255,0.15)"
                     stroke="#ffffff"
                     strokeWidth="3.5"
                     className="pulse-ring"
@@ -159,15 +183,15 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
                 <circle
                   cx={0}
                   cy={0}
-                  r={geom.cellRadius * 0.75}
+                  r={geom.cellRadius * (count > 1 && progress !== -1 ? 0.62 : 0.75)}
                   fill={`url(#pawn-grad-${player.id})`}
                   stroke="#ffffff"
                   strokeWidth="2.5"
                 />
               </g>
             );
-          })
-        )}
+          });
+        })()}
       </svg>
     </div>
   );
