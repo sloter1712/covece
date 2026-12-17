@@ -6,8 +6,7 @@ export default function Board({
   myId,
   validMoves,
   is3D = true,
-  pawnOverrides = {},
-  hoppingPawn = null,
+  pawnAnim = null,
   onMovePawn,
 }) {
   const { boardConfig, players, currentTurnIndex } = room;
@@ -21,16 +20,27 @@ export default function Board({
   const pawnItems = [];
 
   players.forEach((player, pIdx) => {
-    player.pawns.forEach((rawProgress, pawnIdx) => {
-      const overrideKey = `${player.id}-${pawnIdx}`;
-      const progress =
-        overrideKey in pawnOverrides ? pawnOverrides[overrideKey] : rawProgress;
-      const basePos = getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
+    player.pawns.forEach((progress, pawnIdx) => {
+      const animKey = `${player.id}-${pawnIdx}`;
+      const isAnimating = pawnAnim && pawnAnim.key === animKey;
+      const basePos = isAnimating
+        ? { x: pawnAnim.x, y: pawnAnim.y }
+        : getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
       const key = `${Math.round(basePos.x)},${Math.round(basePos.y)}`;
       if (!coordGroups.has(key)) coordGroups.set(key, []);
       const slotIndex = coordGroups.get(key).length;
       coordGroups.get(key).push(slotIndex);
-      pawnItems.push({ player, pIdx, progress, pawnIdx, basePos, key, slotIndex, overrideKey });
+      pawnItems.push({
+        player,
+        pIdx,
+        progress,
+        pawnIdx,
+        basePos,
+        key,
+        slotIndex,
+        animKey,
+        isAnimating,
+      });
     });
   });
 
@@ -38,7 +48,12 @@ export default function Board({
     .map((item) => {
       const count = coordGroups.get(item.key).length;
       let pos = item.basePos;
-      if (count > 1 && item.progress !== -1 && item.progress !== boardConfig.goalProgress) {
+      if (
+        !item.isAnimating &&
+        count > 1 &&
+        item.progress !== -1 &&
+        item.progress !== boardConfig.goalProgress
+      ) {
         const angle = (item.slotIndex / count) * Math.PI * 2;
         pos = {
           x: item.basePos.x + Math.cos(angle) * 7,
@@ -167,22 +182,23 @@ export default function Board({
         })}
 
         {/* 3D Figurice (Pawns) */}
-        {positionedPawns.map(({ player, progress, pawnIdx, pos, count, overrideKey }) => {
-          const isHopping = hoppingPawn?.key === overrideKey;
+        {positionedPawns.map(({ player, progress, pawnIdx, pos, count, isAnimating }) => {
           const canMove =
-            !hoppingPawn &&
+            !pawnAnim &&
             isMyTurn &&
             player.id === myId &&
             room.hasRolled &&
             validMoves.includes(pawnIdx);
 
-          const s = count > 1 && progress !== -1 ? 0.92 : 1.12;
+          const s = count > 1 && progress !== -1 && !isAnimating ? 0.92 : 1.12;
           const pr = r * s;
           const baseRx = pr * 0.82;
           const baseRy = pr * 0.48;
           const neckY = -pr * 1.32;
           const headY = -pr * 1.72;
           const headR = pr * 0.54;
+          const hopY = isAnimating ? pawnAnim.hopY : 0;
+          const shadowScale = isAnimating ? pawnAnim.shadowScale : 1;
 
           return (
             <g
@@ -190,9 +206,6 @@ export default function Board({
               onClick={() => canMove && onMovePawn(pawnIdx)}
               style={{
                 transform: `translate(${pos.x}px, ${pos.y}px)`,
-                transition: isHopping
-                  ? 'transform 0.17s cubic-bezier(0.25, 1, 0.5, 1)'
-                  : 'transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1)',
                 cursor: canMove ? 'pointer' : 'default',
               }}
             >
@@ -211,20 +224,20 @@ export default function Board({
                 />
               )}
 
-              {/* Cast 3D Shadow on the board */}
+              {/* Cast 3D Shadow on the board (shrinks slightly as pawn jumps) */}
               <ellipse
                 cx={6}
                 cy={7}
-                rx={baseRx * 1.18}
-                ry={baseRy * 1.2}
+                rx={baseRx * 1.18 * shadowScale}
+                ry={baseRy * 1.2 * shadowScale}
                 fill="rgba(0,0,0,0.58)"
                 style={{ pointerEvents: 'none' }}
               />
 
-              {/* 3D Standing Pawn Group (stepHop arc per cell, or bob when movable) */}
+              {/* 3D Standing Pawn Group (lifts along hopY arc per field) */}
               <g
-                key={isHopping ? `hop-${hoppingPawn.tick}` : 'idle'}
-                className={isHopping ? 'pawn-step-hop' : canMove ? 'pawn-3d-bob' : ''}
+                className={canMove ? 'pawn-3d-bob' : ''}
+                style={isAnimating ? { transform: `translateY(${hopY}px)` } : undefined}
               >
                 {/* Pedestal underside rim (gives thick 3D base) */}
                 <ellipse

@@ -3,7 +3,7 @@ import { Copy, Check, Users, Clock, Zap, Trophy, Play, Sparkles } from 'lucide-r
 import { socket } from './socket';
 import Board from './components/Board';
 import Dice from './components/Dice';
-import { getDiceAnchor } from './boardGeometry';
+import { getDiceAnchor, getPawnCoordinates } from './boardGeometry';
 
 const EMOJIS = ['😂', '😡', '😭', '👏', '🔥', '🎲'];
 
@@ -42,11 +42,15 @@ export default function App() {
   const [reactions, setReactions] = useState([]);
   const [eventLog, setEventLog] = useState('');
   const [is3D, setIs3D] = useState(true);
-  const [pawnOverrides, setPawnOverrides] = useState({});
-  const [hoppingPawn, setHoppingPawn] = useState(null);
+  const [pawnAnim, setPawnAnim] = useState(null);
+  const roomRef = useRef(null);
   const roomCodeRef = useRef(sessionStorage.getItem('nlsc_room_code') || '');
   const rollTimeoutRef = useRef(null);
-  const hopTimersRef = useRef([]);
+  const animRafRef = useRef(null);
+
+  useEffect(() => {
+    roomRef.current = room;
+  }, [room]);
 
   useEffect(() => {
     const token = getPlayerToken();
@@ -83,9 +87,11 @@ export default function App() {
       rollTimeoutRef.current = setTimeout(() => setRolling(false), 480);
       setEventLog(auto ? `Vreme isteklo — bačeno: ${diceValue}` : `Bačena je kockica: ${diceValue}`);
     };
-    const clearHopTimers = () => {
-      hopTimersRef.current.forEach((t) => clearTimeout(t));
-      hopTimersRef.current = [];
+    const cancelPawnAnim = () => {
+      if (animRafRef.current) {
+        cancelAnimationFrame(animRafRef.current);
+        animRafRef.current = null;
+      }
     };
 
     const onPawnMoved = ({ playerId, pawnIndex, oldProgress, newProgress, eaten, auto }) => {
@@ -95,36 +101,66 @@ export default function App() {
         setEventLog('Automatski potez (isteklo vreme)');
       }
 
-      clearHopTimers();
+      const activeRoom = roomRef.current;
+      if (!activeRoom) return;
+      const playerIndex = activeRoom.players.findIndex((p) => p.id === playerId);
+      if (playerIndex === -1) return;
+
+      cancelPawnAnim();
       const key = `${playerId}-${pawnIndex}`;
-      const steps = [];
+      const seq = [];
       if (oldProgress === -1) {
-        steps.push(newProgress);
+        seq.push(-1, newProgress);
       } else {
-        for (let p = oldProgress + 1; p <= newProgress; p++) {
-          steps.push(p);
+        for (let p = oldProgress; p <= newProgress; p++) {
+          seq.push(p);
         }
       }
+      if (seq.length < 2) return;
 
-      if (steps.length === 0) return;
+      const points = seq.map((prog) =>
+        getPawnCoordinates(playerIndex, prog, pawnIndex, activeRoom.boardConfig)
+      );
+      const stepDuration = oldProgress === -1 ? 340 : 190;
+      const totalSegments = points.length - 1;
+      const totalDuration = totalSegments * stepDuration;
+      const startTime = performance.now();
 
-      // Pin at start position first so room_update doesn't jump ahead
-      setPawnOverrides({ [key]: oldProgress });
+      const tick = (now) => {
+        const elapsed = now - startTime;
+        if (elapsed >= totalDuration) {
+          setPawnAnim(null);
+          animRafRef.current = null;
+          return;
+        }
 
-      const stepMs = 190;
-      steps.forEach((stepProg, i) => {
-        const t = setTimeout(() => {
-          setPawnOverrides({ [key]: stepProg });
-          setHoppingPawn({ key, tick: i + 1 });
-        }, i * stepMs + 20);
-        hopTimersRef.current.push(t);
+        const segIdx = Math.min(totalSegments - 1, Math.floor(elapsed / stepDuration));
+        const localT = (elapsed - segIdx * stepDuration) / stepDuration;
+        const smoothT = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
+
+        const from = points[segIdx];
+        const to = points[segIdx + 1];
+        const arc = Math.sin(localT * Math.PI);
+
+        setPawnAnim({
+          key,
+          x: from.x + (to.x - from.x) * smoothT,
+          y: from.y + (to.y - from.y) * smoothT,
+          hopY: -arc * (oldProgress === -1 ? 32 : 20),
+          shadowScale: 1 - arc * 0.25,
+        });
+
+        animRafRef.current = requestAnimationFrame(tick);
+      };
+
+      setPawnAnim({
+        key,
+        x: points[0].x,
+        y: points[0].y,
+        hopY: 0,
+        shadowScale: 1,
       });
-
-      const endTimer = setTimeout(() => {
-        setPawnOverrides({});
-        setHoppingPawn(null);
-      }, steps.length * stepMs + 60);
-      hopTimersRef.current.push(endTimer);
+      animRafRef.current = requestAnimationFrame(tick);
     };
     const onReaction = (reaction) => {
       setReactions((prev) => [...prev.slice(-6), reaction]);
@@ -146,7 +182,7 @@ export default function App() {
       socket.off('pawn_moved', onPawnMoved);
       socket.off('reaction_received', onReaction);
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
-      clearHopTimers();
+      cancelPawnAnim();
     };
   }, []);
 
@@ -417,8 +453,7 @@ export default function App() {
           myId={myId}
           validMoves={validMoves}
           is3D={is3D}
-          pawnOverrides={pawnOverrides}
-          hoppingPawn={hoppingPawn}
+          pawnAnim={pawnAnim}
           onMovePawn={(pawnIndex) => socket.emit('move_pawn', { pawnIndex })}
         />
 
