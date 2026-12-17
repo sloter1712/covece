@@ -13,8 +13,8 @@ function getBoardConfig(playerCount) {
   const armLength = is6p ? 14 : 13;
   const trackLength = arms * armLength; // 52 or 84
   const mainTrackMaxProgress = trackLength - 2; // 50 or 82
-  const homeLength = 4;
-  const goalProgress = mainTrackMaxProgress + homeLength + 1; // 55 or 87
+  const homeLength = 5;
+  const goalProgress = mainTrackMaxProgress + homeLength; // 55 or 87 (5th home cell)
 
   const startIndices = [];
   const safeIndices = new Set();

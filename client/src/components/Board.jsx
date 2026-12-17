@@ -114,45 +114,36 @@ export default function Board({
           strokeLinejoin="round"
         />
 
-        {/* Home Column Connecting Lines to Center */}
+        {/* Home Column Connecting Lines (ending at the 5th goal cell) */}
         {geom.homes.map((armCells, pIdx) => {
           const p = players[pIdx];
           const color = p ? p.color.hex : '#334155';
           const first = armCells[0];
+          const last = armCells[armCells.length - 1];
           return (
             <line
               key={`home-line-${pIdx}`}
               x1={first.x}
               y1={first.y}
-              x2={geom.center.x}
-              y2={geom.center.y}
+              x2={last.x}
+              y2={last.y}
               stroke={color}
-              strokeOpacity="0.35"
+              strokeOpacity="0.4"
               strokeWidth="6"
               strokeLinecap="round"
             />
           );
         })}
 
-        {/* Center Goal */}
+        {/* Subtle decorative center emblem (no CILJ field) */}
         <circle
           cx={geom.center.x}
           cy={geom.center.y}
-          r={boardConfig.boardType === '6p' ? 54 : 52}
+          r={boardConfig.boardType === '6p' ? 24 : 26}
           fill="#0f172a"
-          stroke="#475569"
-          strokeWidth="3"
+          stroke="#334155"
+          strokeWidth="2"
         />
-        <text
-          x={geom.center.x}
-          y={geom.center.y + 5}
-          textAnchor="middle"
-          fill="#94a3b8"
-          fontSize="13"
-          fontWeight="bold"
-        >
-          CILJ
-        </text>
 
         {/* Main Track Cells */}
         {geom.track.map((pt, idx) => {
@@ -188,22 +179,39 @@ export default function Board({
           );
         })}
 
-        {/* Home Columns */}
+        {/* Home Columns (5 cells; 5th cell is the finish/goal for that color) */}
         {geom.homes.map((armCells, pIdx) => {
           const p = players[pIdx];
           const color = p ? p.color.hex : '#334155';
-          return armCells.map((pt, hIdx) => (
-            <circle
-              key={`home-${pIdx}-${hIdx}`}
-              cx={pt.x}
-              cy={pt.y}
-              r={r * 0.9}
-              fill={color}
-              fillOpacity="0.35"
-              stroke={color}
-              strokeWidth="2"
-            />
-          ));
+          return armCells.map((pt, hIdx) => {
+            const isFifthGoal = hIdx === armCells.length - 1;
+            return (
+              <g key={`home-${pIdx}-${hIdx}`}>
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isFifthGoal ? r * 1.05 : r * 0.9}
+                  fill={color}
+                  fillOpacity={isFifthGoal ? '0.62' : '0.32'}
+                  stroke={isFifthGoal ? '#ffffff' : color}
+                  strokeWidth={isFifthGoal ? '2.5' : '2'}
+                />
+                {isFifthGoal && (
+                  <text
+                    x={pt.x}
+                    y={pt.y + 4}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="11"
+                    fontWeight="bold"
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    5
+                  </text>
+                )}
+              </g>
+            );
+          });
         })}
 
         {/* Bases (with colored house pods) */}

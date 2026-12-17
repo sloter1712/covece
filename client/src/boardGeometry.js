@@ -35,10 +35,10 @@ const TRACK_4P_GRID = [
 ];
 
 const HOME_4P_GRID = [
-  [[1, 7], [2, 7], [3, 7], [4, 7]], // Red
-  [[7, 1], [7, 2], [7, 3], [7, 4]], // Blue
-  [[13, 7], [12, 7], [11, 7], [10, 7]], // Green
-  [[7, 13], [7, 12], [7, 11], [7, 10]], // Yellow
+  [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]], // Red (5th = goal)
+  [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]], // Blue (5th = goal)
+  [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]], // Green (5th = goal)
+  [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]], // Yellow (5th = goal)
 ];
 
 const BASE_4P_GRID = [
@@ -114,10 +114,10 @@ function generate6pGeometry() {
       y: CENTER + next.dirY * 266 + next.perpY * armOffset,
     });
 
-    // Home column for curr arm: 4 cells from outer tip inward toward center
+    // Home column for curr arm: 5 cells from outer tip inward toward center (5th = goal)
     const homeCells = [];
-    for (let h = 0; h < 4; h++) {
-      const r = 234 - h * 36;
+    for (let h = 0; h < 5; h++) {
+      const r = 236 - h * 36;
       homeCells.push({
         x: CENTER + curr.dirX * r,
         y: CENTER + curr.dirY * r,
@@ -178,18 +178,17 @@ export function getPawnCoordinates(playerIndex, progress, pawnIndex, boardConfig
     return geom.bases[playerIndex][pawnIndex];
   }
 
-  if (progress === boardConfig.goalProgress) {
-    const angle = (playerIndex * (360 / boardConfig.arms) - 90) * (Math.PI / 180);
-    const offset = (pawnIndex - 1.5) * 9;
-    return {
-      x: geom.center.x + Math.cos(angle) * 22 - Math.sin(angle) * offset,
-      y: geom.center.y + Math.sin(angle) * 22 + Math.cos(angle) * offset,
-    };
-  }
-
   if (progress > boardConfig.mainTrackMaxProgress) {
     const homeIdx = progress - boardConfig.mainTrackMaxProgress - 1;
-    return geom.homes[playerIndex][homeIdx] || geom.center;
+    const cell = geom.homes[playerIndex][homeIdx];
+    if (progress === boardConfig.goalProgress && cell) {
+      const angle = (pawnIndex * 90 + 45) * (Math.PI / 180);
+      return {
+        x: cell.x + Math.cos(angle) * 6,
+        y: cell.y + Math.sin(angle) * 6,
+      };
+    }
+    return cell || geom.center;
   }
 
   const startIdx = boardConfig.startIndices[playerIndex];
