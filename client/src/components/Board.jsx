@@ -1,7 +1,15 @@
 import React from 'react';
 import { getBoardGeometry, getPawnCoordinates } from '../boardGeometry';
 
-export default function Board({ room, myId, validMoves, is3D = true, onMovePawn }) {
+export default function Board({
+  room,
+  myId,
+  validMoves,
+  is3D = true,
+  pawnOverrides = {},
+  hoppingPawn = null,
+  onMovePawn,
+}) {
   const { boardConfig, players, currentTurnIndex } = room;
   const geom = getBoardGeometry(boardConfig);
   const currentPlayer = players[currentTurnIndex];
@@ -13,13 +21,16 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
   const pawnItems = [];
 
   players.forEach((player, pIdx) => {
-    player.pawns.forEach((progress, pawnIdx) => {
+    player.pawns.forEach((rawProgress, pawnIdx) => {
+      const overrideKey = `${player.id}-${pawnIdx}`;
+      const progress =
+        overrideKey in pawnOverrides ? pawnOverrides[overrideKey] : rawProgress;
       const basePos = getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
       const key = `${Math.round(basePos.x)},${Math.round(basePos.y)}`;
       if (!coordGroups.has(key)) coordGroups.set(key, []);
       const slotIndex = coordGroups.get(key).length;
       coordGroups.get(key).push(slotIndex);
-      pawnItems.push({ player, pIdx, progress, pawnIdx, basePos, key, slotIndex });
+      pawnItems.push({ player, pIdx, progress, pawnIdx, basePos, key, slotIndex, overrideKey });
     });
   });
 
@@ -156,8 +167,10 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
         })}
 
         {/* 3D Figurice (Pawns) */}
-        {positionedPawns.map(({ player, progress, pawnIdx, pos, count }) => {
+        {positionedPawns.map(({ player, progress, pawnIdx, pos, count, overrideKey }) => {
+          const isHopping = hoppingPawn?.key === overrideKey;
           const canMove =
+            !hoppingPawn &&
             isMyTurn &&
             player.id === myId &&
             room.hasRolled &&
@@ -177,7 +190,9 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
               onClick={() => canMove && onMovePawn(pawnIdx)}
               style={{
                 transform: `translate(${pos.x}px, ${pos.y}px)`,
-                transition: 'transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                transition: isHopping
+                  ? 'transform 0.17s cubic-bezier(0.25, 1, 0.5, 1)'
+                  : 'transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1)',
                 cursor: canMove ? 'pointer' : 'default',
               }}
             >
@@ -206,8 +221,11 @@ export default function Board({ room, myId, validMoves, is3D = true, onMovePawn 
                 style={{ pointerEvents: 'none' }}
               />
 
-              {/* 3D Standing Pawn Group (bobs when movable) */}
-              <g className={canMove ? 'pawn-3d-bob' : ''}>
+              {/* 3D Standing Pawn Group (stepHop arc per cell, or bob when movable) */}
+              <g
+                key={isHopping ? `hop-${hoppingPawn.tick}` : 'idle'}
+                className={isHopping ? 'pawn-step-hop' : canMove ? 'pawn-3d-bob' : ''}
+              >
                 {/* Pedestal underside rim (gives thick 3D base) */}
                 <ellipse
                   cx={0}

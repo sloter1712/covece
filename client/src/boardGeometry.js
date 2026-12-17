@@ -208,16 +208,16 @@ export function getPawnCoordinates(playerIndex, progress, pawnIndex, boardConfig
 export function getDiceAnchor(playerIndex, boardConfig) {
   if (boardConfig.boardType === '6p') {
     const angle = (playerIndex * 60 - 60) * (Math.PI / 180);
-    const left = Math.min(84, Math.max(4, 45 + Math.cos(angle) * 41));
-    const top = Math.min(82, Math.max(4, 44 + Math.sin(angle) * 41));
+    const left = Math.min(89, Math.max(11, 50 + Math.cos(angle) * 42));
+    const top = Math.min(86, Math.max(14, 50 + Math.sin(angle) * 40));
     return { left: `${left.toFixed(1)}%`, top: `${top.toFixed(1)}%` };
   }
 
   const anchors4p = [
-    { left: '3%', top: '3%' },   // Player 0 (Red - top-left)
-    { left: '84%', top: '3%' },  // Player 1 (Blue - top-right)
-    { left: '84%', top: '82%' }, // Player 2 (Green - bottom-right)
-    { left: '3%', top: '82%' },  // Player 3 (Yellow - bottom-left)
+    { left: '10%', top: '24%' }, // Player 0 (Red - beside top-left house)
+    { left: '90%', top: '24%' }, // Player 1 (Blue - beside top-right house)
+    { left: '90%', top: '75%' }, // Player 2 (Green - beside bottom-right house)
+    { left: '10%', top: '75%' }, // Player 3 (Yellow - beside bottom-left house)
   ];
   return anchors4p[playerIndex] || anchors4p[0];
 }

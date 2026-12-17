@@ -42,8 +42,11 @@ export default function App() {
   const [reactions, setReactions] = useState([]);
   const [eventLog, setEventLog] = useState('');
   const [is3D, setIs3D] = useState(true);
+  const [pawnOverrides, setPawnOverrides] = useState({});
+  const [hoppingPawn, setHoppingPawn] = useState(null);
   const roomCodeRef = useRef(sessionStorage.getItem('nlsc_room_code') || '');
   const rollTimeoutRef = useRef(null);
+  const hopTimersRef = useRef([]);
 
   useEffect(() => {
     const token = getPlayerToken();
@@ -80,12 +83,48 @@ export default function App() {
       rollTimeoutRef.current = setTimeout(() => setRolling(false), 480);
       setEventLog(auto ? `Vreme isteklo — bačeno: ${diceValue}` : `Bačena je kockica: ${diceValue}`);
     };
-    const onPawnMoved = ({ eaten, auto }) => {
+    const clearHopTimers = () => {
+      hopTimersRef.current.forEach((t) => clearTimeout(t));
+      hopTimersRef.current = [];
+    };
+
+    const onPawnMoved = ({ playerId, pawnIndex, oldProgress, newProgress, eaten, auto }) => {
       if (eaten && eaten.length > 0) {
         setEventLog(`Pojeden pješak: ${eaten.map((e) => e.playerName).join(', ')}!`);
       } else if (auto) {
         setEventLog('Automatski potez (isteklo vreme)');
       }
+
+      clearHopTimers();
+      const key = `${playerId}-${pawnIndex}`;
+      const steps = [];
+      if (oldProgress === -1) {
+        steps.push(newProgress);
+      } else {
+        for (let p = oldProgress + 1; p <= newProgress; p++) {
+          steps.push(p);
+        }
+      }
+
+      if (steps.length === 0) return;
+
+      // Pin at start position first so room_update doesn't jump ahead
+      setPawnOverrides({ [key]: oldProgress });
+
+      const stepMs = 190;
+      steps.forEach((stepProg, i) => {
+        const t = setTimeout(() => {
+          setPawnOverrides({ [key]: stepProg });
+          setHoppingPawn({ key, tick: i + 1 });
+        }, i * stepMs + 20);
+        hopTimersRef.current.push(t);
+      });
+
+      const endTimer = setTimeout(() => {
+        setPawnOverrides({});
+        setHoppingPawn(null);
+      }, steps.length * stepMs + 60);
+      hopTimersRef.current.push(endTimer);
     };
     const onReaction = (reaction) => {
       setReactions((prev) => [...prev.slice(-6), reaction]);
@@ -107,6 +146,7 @@ export default function App() {
       socket.off('pawn_moved', onPawnMoved);
       socket.off('reaction_received', onReaction);
       if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current);
+      clearHopTimers();
     };
   }, []);
 
@@ -377,12 +417,18 @@ export default function App() {
           myId={myId}
           validMoves={validMoves}
           is3D={is3D}
+          pawnOverrides={pawnOverrides}
+          hoppingPawn={hoppingPawn}
           onMovePawn={(pawnIndex) => socket.emit('move_pawn', { pawnIndex })}
         />
 
         <div
-          className="floating-dice-slot"
-          style={{ left: diceAnchor.left, top: diceAnchor.top }}
+          className={`floating-dice-slot ${isMyTurn && !room.hasRolled ? 'my-turn-tray' : ''}`}
+          style={{
+            left: diceAnchor.left,
+            top: diceAnchor.top,
+            borderColor: currentPlayer?.color.hex || '#475569',
+          }}
         >
           <Dice
             value={room.diceValue}
@@ -392,14 +438,16 @@ export default function App() {
           />
           <span
             className="dice-status-pill"
-            style={{ borderColor: currentPlayer?.color.hex }}
+            style={{ backgroundColor: currentPlayer?.color.hex || '#334155' }}
           >
             {isMyTurn
               ? !room.hasRolled
-                ? 'Baci!'
+                ? 'BACI!'
                 : validMoves.length > 0
-                ? 'Izaberi'
-                : '...'
+                ? `(${room.diceValue}) Potez`
+                : `${room.diceValue}`
+              : room.hasRolled && room.diceValue
+              ? `${currentPlayer?.name}: ${room.diceValue}`
               : currentPlayer?.name}
           </span>
         </div>
