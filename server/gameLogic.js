@@ -10,19 +10,20 @@ const COLORS = [
 function getBoardConfig(playerCount) {
   const is6p = playerCount > 4;
   const arms = is6p ? 6 : 4;
-  const armLength = 13;
-  const trackLength = arms * armLength; // 52 or 78
-  const mainTrackMaxProgress = trackLength - 2; // 50 or 76
+  const armLength = is6p ? 14 : 13;
+  const trackLength = arms * armLength; // 52 or 84
+  const mainTrackMaxProgress = trackLength - 2; // 50 or 82
   const homeLength = 4;
-  const goalProgress = mainTrackMaxProgress + homeLength + 1; // 55 or 81
+  const goalProgress = mainTrackMaxProgress + homeLength + 1; // 55 or 87
 
   const startIndices = [];
   const safeIndices = new Set();
+  const starOffset = is6p ? 9 : 8;
   for (let i = 0; i < arms; i++) {
     const start = i * armLength;
     startIndices.push(start);
     safeIndices.add(start);
-    safeIndices.add((start + 8) % trackLength);
+    safeIndices.add((start + starOffset) % trackLength);
   }
 
   return {

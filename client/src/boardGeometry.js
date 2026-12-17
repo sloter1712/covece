@@ -48,7 +48,7 @@ const BASE_4P_GRID = [
   [[1.8, 10.5], [3.5, 10.5], [1.8, 12.2], [3.5, 12.2]],
 ];
 
-// 6-player hexagonal star geometry: 6 arms, 13 cells per arm.
+// 6-player hexagonal star geometry: 6 arms, 14 cells per arm (including 1 inner corner bridge cell).
 function generate6pGeometry() {
   const track = [];
   const homes = [];
@@ -56,7 +56,7 @@ function generate6pGeometry() {
   const baseCenters = [];
 
   const armOffset = 25;
-  // Tighter inner radii so the 6 arms meet around the center CILJ hexagon cleanly
+  // Tighter inner radii so the 6 arms meet cleanly at the inner corner bridge cells
   const radii = [234, 202, 170, 138, 106];
 
   const getVectors = (armIndex) => {
@@ -83,7 +83,15 @@ function generate6pGeometry() {
       });
     }
 
-    // 5..9: 5 cells on next arm (-perp = left side) going OUT toward tip
+    // 5: Inner corner bridge cell connecting curr arm and next arm
+    const bridgeAngle = curr.angle + Math.PI / 6;
+    const bridgeR = 86;
+    track.push({
+      x: CENTER + Math.cos(bridgeAngle) * bridgeR,
+      y: CENTER + Math.sin(bridgeAngle) * bridgeR,
+    });
+
+    // 6..10: 5 cells on next arm (-perp = left side) going OUT toward tip
     for (let i = 4; i >= 0; i--) {
       const r = radii[i];
       track.push({
@@ -92,7 +100,7 @@ function generate6pGeometry() {
       });
     }
 
-    // 10..12: 3 tip cells of next arm (left tip, middle tip, right tip)
+    // 11..13: 3 tip cells of next arm (left tip, middle tip, right tip)
     track.push({
       x: CENTER + next.dirX * 266 - next.perpX * armOffset,
       y: CENTER + next.dirY * 266 - next.perpY * armOffset,
