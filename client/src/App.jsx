@@ -92,8 +92,10 @@ export default function App() {
     e.preventDefault();
     setError('');
     socket.emit('create_room', { playerName: playerName || 'Domaćin' }, (res) => {
-      if (res.ok) setRoom(res.room);
-      else setError(res.error || 'Greška pri kreiranju sobe.');
+      if (res.ok) {
+        setMyId(socket.id);
+        setRoom(res.room);
+      } else setError(res.error || 'Greška pri kreiranju sobe.');
     });
   };
 
@@ -105,8 +107,10 @@ export default function App() {
       return;
     }
     socket.emit('join_room', { roomCode: joinCode.trim(), playerName }, (res) => {
-      if (res.ok) setRoom(res.room);
-      else setError(res.error || 'Neuspešno pridruživanje.');
+      if (res.ok) {
+        setMyId(socket.id);
+        setRoom(res.room);
+      } else setError(res.error || 'Neuspešno pridruživanje.');
     });
   };
 
