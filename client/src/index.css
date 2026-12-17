@@ -688,11 +688,11 @@ input[type='text']:focus {
   border-color: #3b82f6;
 }
 
-/* 3D Dice Cube (unbroken preserve-3d: NO filter or opacity on parent!) */
+/* 2D Dice */
 .dice-holder {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -701,74 +701,45 @@ input[type='text']:focus {
 .dice-glow-ring {
   position: absolute;
   inset: -7px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: radial-gradient(circle, rgba(59, 130, 246, 0.7) 0%, transparent 72%);
   animation: pulseRing 1.2s infinite ease-in-out;
   pointer-events: none;
 }
 
-.dice-3d-btn {
-  width: 48px;
-  height: 48px;
-  perspective: 320px;
+.dice-2d-btn {
+  width: 52px;
+  height: 52px;
   background: none;
   border: none;
   padding: 0;
   cursor: default;
+  transition: transform 0.15s ease;
 }
 
-.dice-3d-btn.dice-active {
+.dice-2d-btn.dice-active {
   cursor: pointer;
 }
 
-.dice-cube {
+.dice-2d-btn.dice-active:hover {
+  transform: scale(1.08);
+}
+
+.dice-2d-svg {
   width: 100%;
   height: 100%;
-  position: relative;
-  transform-style: preserve-3d;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  display: block;
 }
 
-.dice-cube-rolling {
-  animation: tumble3d 0.45s linear infinite;
+.dice-2d-rolling {
+  animation: dice2dSpin 0.38s ease-in-out infinite;
 }
 
-@keyframes tumble3d {
-  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
-  50% { transform: rotateX(180deg) rotateY(220deg) rotateZ(90deg); }
-  100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(180deg); }
+@keyframes dice2dSpin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.14); }
+  100% { transform: rotate(360deg) scale(1); }
 }
-
-.dice-face {
-  position: absolute;
-  width: 48px;
-  height: 48px;
-  background: linear-gradient(145deg, #ffffff, #e2e8f0);
-  border: 1.5px solid #cbd5e1;
-  border-radius: 10px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  padding: 6px;
-  place-items: center;
-  backface-visibility: hidden;
-  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.08);
-}
-
-.pip {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #0f172a;
-  box-shadow: inset 0 1.5px 1.5px rgba(0, 0, 0, 0.4);
-}
-
-.face-1 { transform: translateZ(24px); }
-.face-2 { transform: rotateX(90deg) translateZ(24px); }
-.face-3 { transform: rotateY(90deg) translateZ(24px); }
-.face-4 { transform: rotateY(-90deg) translateZ(24px); }
-.face-5 { transform: rotateX(-90deg) translateZ(24px); }
-.face-6 { transform: rotateY(180deg) translateZ(24px); }
 
 .pawn-3d-bob {
   animation: pawnBob 0.9s ease-in-out infinite;
