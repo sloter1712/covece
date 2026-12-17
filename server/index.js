@@ -1,8 +1,13 @@
 const express = require('express');
 const http = require('http');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const { COLORS, getBoardConfig, getValidMoves, executeMove } = require('./gameLogic');
+
+function rollFairDice() {
+  return crypto.randomInt(1, 7);
+}
 
 const app = express();
 app.use(cors());
@@ -89,7 +94,7 @@ function handleTurnTimeout(room) {
   const player = room.players[room.currentTurnIndex];
 
   if (!room.hasRolled) {
-    const dice = Math.floor(Math.random() * 6) + 1;
+    const dice = rollFairDice();
     room.diceValue = dice;
     room.hasRolled = true;
     io.to(room.code).emit('dice_rolled', {
@@ -286,7 +291,7 @@ io.on('connection', (socket) => {
 
     clearRoomTimers(room);
 
-    const diceValue = Math.floor(Math.random() * 6) + 1;
+    const diceValue = rollFairDice();
     room.diceValue = diceValue;
     room.hasRolled = true;
 

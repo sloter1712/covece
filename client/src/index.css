@@ -631,3 +631,16 @@ input[type='text']:focus {
 .dice-idle {
   opacity: 0.72;
 }
+
+.pawn-3d-bob {
+  animation: pawnBob 0.9s ease-in-out infinite;
+}
+
+@keyframes pawnBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}

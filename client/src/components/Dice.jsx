@@ -30,8 +30,10 @@ function DiceFace({ num, className }) {
 }
 
 export default function Dice({ value, rolling, canRoll, onRoll }) {
-  const targetTransform = FACE_ROTATIONS[value || 1];
   const isIdle = !value && !rolling;
+  const targetTransform = isIdle
+    ? 'rotateX(-24deg) rotateY(34deg)'
+    : FACE_ROTATIONS[value || 1];
 
   return (
     <button
