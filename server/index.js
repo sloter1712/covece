@@ -385,22 +385,38 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('send_chat', ({ text }) => {
-    const room = rooms.get(socket.data.roomCode);
-    if (!room) return;
-    const player = room.players.find((p) => p.id === socket.id);
-    if (!player) return;
+  socket.on('send_chat', ({ roomCode, playerToken, text }, callback) => {
+    const code = socket.data.roomCode || (roomCode || '').trim();
+    const room = rooms.get(code);
+    if (!room) {
+      return callback && callback({ ok: false, error: 'Soba nije pronađena.' });
+    }
+    let player = room.players.find((p) => p.id === socket.id);
+    if (!player && playerToken) {
+      player = room.players.find((p) => p.token === playerToken);
+      if (player) {
+        player.id = socket.id;
+        player.connected = true;
+        socket.join(room.code);
+        socket.data.roomCode = room.code;
+      }
+    }
+    if (!player) {
+      return callback && callback({ ok: false, error: 'Igrač nije u sobi.' });
+    }
     const clean = (text || '').trim().slice(0, 200);
     if (!clean) return;
 
-    io.to(room.code).emit('chat_message', {
+    const msg = {
       id: `${Date.now()}-${Math.random()}`,
       playerId: player.id,
       playerName: player.name,
       color: player.color,
       text: clean,
       timestamp: Date.now(),
-    });
+    };
+    io.to(room.code).emit('chat_message', msg);
+    if (callback) callback({ ok: true, msg });
   });
 
   socket.on('restart_game', () => {

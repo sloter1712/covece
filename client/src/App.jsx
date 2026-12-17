@@ -333,9 +333,17 @@ export default function App() {
   const handleSendChat = (e) => {
     e.preventDefault();
     const text = chatInput.trim();
-    if (!text) return;
-    socket.emit('send_chat', { text });
+    if (!text || !room) return;
     setChatInput('');
+    socket.emit(
+      'send_chat',
+      { roomCode: room.code, playerToken: getPlayerToken(), text },
+      (res) => {
+        if (res && !res.ok) {
+          setEventLog(res.error || 'Poruka nije poslata.');
+        }
+      }
+    );
   };
 
   const chatWidget = (
