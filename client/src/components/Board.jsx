@@ -1,0 +1,161 @@
+import React from 'react';
+import { getBoardGeometry, getPawnCoordinates } from '../boardGeometry';
+
+export default function Board({ room, myId, validMoves, onMovePawn }) {
+  const { boardConfig, players, currentTurnIndex } = room;
+  const geom = getBoardGeometry(boardConfig);
+  const currentPlayer = players[currentTurnIndex];
+  const isMyTurn = currentPlayer?.id === myId;
+
+  return (
+    <div className="board-wrapper">
+      <svg viewBox="0 0 700 700" className="board-svg">
+        {/* Background */}
+        <rect x="0" y="0" width="700" height="700" rx="28" fill="#1e293b" />
+
+        {/* Center Goal */}
+        <circle
+          cx={geom.center.x}
+          cy={geom.center.y}
+          r={boardConfig.boardType === '6p' ? 42 : 52}
+          fill="#0f172a"
+          stroke="#475569"
+          strokeWidth="3"
+        />
+        <text
+          x={geom.center.x}
+          y={geom.center.y + 5}
+          textAnchor="middle"
+          fill="#94a3b8"
+          fontSize="13"
+          fontWeight="bold"
+        >
+          CILJ
+        </text>
+
+        {/* Main Track Cells */}
+        {geom.track.map((pt, idx) => {
+          const startOwnerIdx = boardConfig.startIndices.indexOf(idx);
+          const isSafe = boardConfig.safeIndices.includes(idx);
+          const ownerColor =
+            startOwnerIdx !== -1 && players[startOwnerIdx]
+              ? players[startOwnerIdx].color.hex
+              : null;
+
+          return (
+            <g key={`track-${idx}`}>
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={geom.cellRadius}
+                fill={ownerColor || (isSafe ? '#334155' : '#0f172a')}
+                stroke={isSafe ? '#fbbf24' : '#475569'}
+                strokeWidth={isSafe ? 2 : 1.5}
+              />
+              {isSafe && startOwnerIdx === -1 && (
+                <text
+                  x={pt.x}
+                  y={pt.y + 4}
+                  textAnchor="middle"
+                  fill="#fbbf24"
+                  fontSize="12"
+                >
+                  ★
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Home Columns */}
+        {geom.homes.map((armCells, pIdx) => {
+          const p = players[pIdx];
+          const color = p ? p.color.hex : '#334155';
+          return armCells.map((pt, hIdx) => (
+            <circle
+              key={`home-${pIdx}-${hIdx}`}
+              cx={pt.x}
+              cy={pt.y}
+              r={geom.cellRadius * 0.9}
+              fill={color}
+              fillOpacity="0.35"
+              stroke={color}
+              strokeWidth="2"
+            />
+          ));
+        })}
+
+        {/* Bases */}
+        {geom.bases.map((baseSpots, pIdx) => {
+          const p = players[pIdx];
+          const color = p ? p.color.hex : '#334155';
+          return (
+            <g key={`base-${pIdx}`}>
+              {baseSpots.map((pt, bIdx) => (
+                <circle
+                  key={`base-spot-${pIdx}-${bIdx}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={geom.cellRadius * 0.85}
+                  fill="#0f172a"
+                  stroke={color}
+                  strokeWidth="2.5"
+                />
+              ))}
+            </g>
+          );
+        })}
+
+        {/* Pawns */}
+        {players.map((player, pIdx) =>
+          player.pawns.map((progress, pawnIdx) => {
+            const pos = getPawnCoordinates(pIdx, progress, pawnIdx, boardConfig);
+            const canMove =
+              isMyTurn &&
+              player.id === myId &&
+              room.hasRolled &&
+              validMoves.includes(pawnIdx);
+
+            return (
+              <g
+                key={`pawn-${player.id}-${pawnIdx}`}
+                onClick={() => canMove && onMovePawn(pawnIdx)}
+                style={{
+                  transform: `translate(${pos.x}px, ${pos.y}px)`,
+                  transition: 'transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                  cursor: canMove ? 'pointer' : 'default',
+                }}
+              >
+                {canMove && (
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={geom.cellRadius * 1.05}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="3"
+                    className="pulse-ring"
+                  />
+                )}
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={geom.cellRadius * 0.72}
+                  fill={player.color.hex}
+                  stroke="#ffffff"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx={-3}
+                  cy={-3}
+                  r={geom.cellRadius * 0.22}
+                  fill="rgba(255,255,255,0.45)"
+                />
+              </g>
+            );
+          })
+        )}
+      </svg>
+    </div>
+  );
+}

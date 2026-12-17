@@ -1,0 +1,385 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Copy, Check, Users, Clock, Zap, Trophy, Play, Sparkles } from 'lucide-react';
+import { socket } from './socket';
+import Board from './components/Board';
+import Dice from './components/Dice';
+
+const EMOJIS = ['😂', '😡', '😭', '👏', '🔥', '🎲'];
+
+function getClientValidMoves(player, diceValue, boardConfig) {
+  if (!player || !diceValue) return [];
+  const valid = [];
+  player.pawns.forEach((progress, idx) => {
+    if (progress === boardConfig.goalProgress) return;
+    if (progress === -1) {
+      if (diceValue === 6) valid.push(idx);
+    } else if (progress + diceValue <= boardConfig.goalProgress) {
+      valid.push(idx);
+    }
+  });
+  return valid;
+}
+
+export default function App() {
+  const [playerName, setPlayerName] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [error, setError] = useState('');
+  const [room, setRoom] = useState(null);
+  const [myId, setMyId] = useState(socket.id || '');
+  const [copied, setCopied] = useState(false);
+  const [rolling, setRolling] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(0);
+  const [reactions, setReactions] = useState([]);
+  const [eventLog, setEventLog] = useState('');
+
+  useEffect(() => {
+    const onConnect = () => setMyId(socket.id);
+    const onRoomUpdate = (updatedRoom) => {
+      setRoom(updatedRoom);
+      setRolling(false);
+    };
+    const onDiceRolled = ({ diceValue }) => {
+      setRolling(true);
+      setTimeout(() => setRolling(false), 450);
+      setEventLog(`Bačena je kockica: ${diceValue}`);
+    };
+    const onPawnMoved = ({ eaten }) => {
+      if (eaten && eaten.length > 0) {
+        setEventLog(`Pojeden pješak: ${eaten.map((e) => e.playerName).join(', ')}!`);
+      }
+    };
+    const onReaction = (reaction) => {
+      setReactions((prev) => [...prev.slice(-6), reaction]);
+      setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== reaction.id));
+      }, 2800);
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('room_update', onRoomUpdate);
+    socket.on('dice_rolled', onDiceRolled);
+    socket.on('pawn_moved', onPawnMoved);
+    socket.on('reaction_received', onReaction);
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('room_update', onRoomUpdate);
+      socket.off('dice_rolled', onDiceRolled);
+      socket.off('pawn_moved', onPawnMoved);
+      socket.off('reaction_received', onReaction);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!room || room.status !== 'playing' || !room.turnEndsAt) {
+      setTimeLeft(0);
+      return;
+    }
+    const updateTimer = () => {
+      const diff = Math.max(0, Math.ceil((room.turnEndsAt - Date.now()) / 1000));
+      setTimeLeft(diff);
+    };
+    updateTimer();
+    const interval = setInterval(updateTimer, 250);
+    return () => clearInterval(interval);
+  }, [room?.turnEndsAt, room?.status]);
+
+  const handleCreateRoom = (e) => {
+    e.preventDefault();
+    setError('');
+    socket.emit('create_room', { playerName: playerName || 'Domaćin' }, (res) => {
+      if (res.ok) setRoom(res.room);
+      else setError(res.error || 'Greška pri kreiranju sobe.');
+    });
+  };
+
+  const handleJoinRoom = (e) => {
+    e.preventDefault();
+    setError('');
+    if (joinCode.trim().length !== 4) {
+      setError('Unesi četvorocifreni kod sobe.');
+      return;
+    }
+    socket.emit('join_room', { roomCode: joinCode.trim(), playerName }, (res) => {
+      if (res.ok) setRoom(res.room);
+      else setError(res.error || 'Neuspešno pridruživanje.');
+    });
+  };
+
+  const copyCode = () => {
+    if (!room) return;
+    navigator.clipboard.writeText(room.code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const currentPlayer = room?.players?.[room.currentTurnIndex];
+  const isHost = room?.hostId === myId;
+  const isMyTurn = room?.status === 'playing' && currentPlayer?.id === myId;
+
+  const validMoves = useMemo(() => {
+    if (!isMyTurn || !room?.hasRolled) return [];
+    return getClientValidMoves(currentPlayer, room.diceValue, room.boardConfig);
+  }, [isMyTurn, room?.hasRolled, room?.diceValue, currentPlayer, room?.boardConfig]);
+
+  // 1. HOME SCREEN
+  if (!room) {
+    return (
+      <div className="app-container home-bg">
+        <div className="card home-card">
+          <div className="brand">
+            <span className="brand-badge">2–6 IGRAČA • WEB</span>
+            <h1>Ne ljuti se čoveče</h1>
+            <p>Dinamička tabla, sigurna polja, brze reakcije i tajmer za poteze.</p>
+          </div>
+
+          <div className="form-group">
+            <label>Tvoje ime</label>
+            <input
+              type="text"
+              placeholder="Unesi nadimak..."
+              maxLength={16}
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+            />
+          </div>
+
+          {error && <div className="error-box">{error}</div>}
+
+          <button className="btn btn-primary btn-full" onClick={handleCreateRoom}>
+            <Sparkles size={18} /> Napravi novu sobu
+          </button>
+
+          <div className="divider">
+            <span>ili uđi preko koda</span>
+          </div>
+
+          <form onSubmit={handleJoinRoom} className="join-row">
+            <input
+              type="text"
+              placeholder="4-cifreni kod"
+              maxLength={4}
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value.replace(/\D/g, ''))}
+              className="code-input"
+            />
+            <button type="submit" className="btn btn-secondary">
+              Pridruži se
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. LOBBY SCREEN
+  if (room.status === 'lobby') {
+    return (
+      <div className="app-container home-bg">
+        <div className="card lobby-card">
+          <div className="lobby-header">
+            <div>
+              <span className="muted-label">KOD SOBE</span>
+              <div className="room-code-display" onClick={copyCode}>
+                <span>{room.code}</span>
+                {copied ? <Check size={20} color="#22c55e" /> : <Copy size={20} />}
+              </div>
+            </div>
+            <div className="board-type-pill">
+              <Users size={16} />
+              <span>
+                {room.players.length <= 4
+                  ? 'Klasična tabla (do 4)'
+                  : 'Heksagonalna tabla (5–6)'}
+              </span>
+            </div>
+          </div>
+
+          <div className="players-list">
+            {room.players.map((p) => (
+              <div key={p.id} className="player-row">
+                <div className="player-info">
+                  <span className="color-dot" style={{ backgroundColor: p.color.hex }} />
+                  <span className="player-name">
+                    {p.name} {p.id === room.hostId && '👑'} {p.id === myId && '(Ti)'}
+                  </span>
+                </div>
+                <span className={`status-pill ${p.ready ? 'ready' : ''}`}>
+                  {p.ready ? 'Spreman' : 'Čeka se'}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {isHost && (
+            <div className="settings-box">
+              <div className="setting-item">
+                <span>
+                  <Clock size={16} /> Tajmer za potez
+                </span>
+                <select
+                  value={room.settings.turnTimeSeconds}
+                  onChange={(e) =>
+                    socket.emit('update_settings', { turnTimeSeconds: Number(e.target.value) })
+                  }
+                >
+                  <option value={15}>15 sekundi</option>
+                  <option value={20}>20 sekundi</option>
+                  <option value={30}>30 sekundi</option>
+                  <option value={45}>45 sekundi</option>
+                </select>
+              </div>
+              <label className="setting-item checkbox-label">
+                <span>
+                  <Zap size={16} /> Brzi mod (1 pješak odmah napolju)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={room.settings.fastMode}
+                  onChange={(e) =>
+                    socket.emit('update_settings', { fastMode: e.target.checked })
+                  }
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="lobby-actions">
+            {!isHost && (
+              <button
+                className="btn btn-secondary btn-full"
+                onClick={() => socket.emit('toggle_ready')}
+              >
+                {room.players.find((p) => p.id === myId)?.ready ? 'Otkaži spremnost' : 'Spreman sam!'}
+              </button>
+            )}
+            {isHost && (
+              <button
+                className="btn btn-primary btn-full"
+                disabled={room.players.length < 2}
+                onClick={() => socket.emit('start_game')}
+              >
+                <Play size={18} /> Započni igru ({room.players.length}/6)
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. GAME SCREEN
+  return (
+    <div className="game-layout">
+      <div className="board-section">
+        <Board
+          room={room}
+          myId={myId}
+          validMoves={validMoves}
+          onMovePawn={(pawnIndex) => socket.emit('move_pawn', { pawnIndex })}
+        />
+
+        {/* Floating Reactions */}
+        <div className="reactions-overlay">
+          {reactions.map((r) => (
+            <div key={r.id} className="reaction-toast">
+              <span className="reaction-emoji">{r.emoji}</span>
+              <span className="reaction-name" style={{ color: r.color.hex }}>
+                {r.playerName}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <aside className="side-panel">
+        <div className="panel-card turn-card">
+          <div className="turn-header">
+            <span className="muted-label">NA POTEZU</span>
+            <span className="timer-badge">
+              <Clock size={14} /> {timeLeft}s
+            </span>
+          </div>
+          <div className="current-player-banner">
+            <span
+              className="color-dot lg"
+              style={{ backgroundColor: currentPlayer?.color.hex }}
+            />
+            <strong>{currentPlayer?.name}</strong>
+            {isMyTurn && <span className="you-tag">TVOJ RED</span>}
+          </div>
+
+          <div className="dice-area">
+            <Dice
+              value={room.diceValue}
+              rolling={rolling}
+              canRoll={isMyTurn && !room.hasRolled}
+              onRoll={() => socket.emit('roll_dice')}
+            />
+            <p className="dice-hint">
+              {isMyTurn
+                ? !room.hasRolled
+                  ? 'Klikni na kockicu!'
+                  : validMoves.length > 0
+                  ? 'Izaberi pješaka koji svetli'
+                  : 'Nema validnih poteza...'
+                : `Čeka se ${currentPlayer?.name}...`}
+            </p>
+          </div>
+          {eventLog && <div className="event-log">{eventLog}</div>}
+        </div>
+
+        <div className="panel-card">
+          <span className="muted-label">BRZE REAKCIJE</span>
+          <div className="emoji-bar">
+            {EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                className="emoji-btn"
+                onClick={() => socket.emit('send_reaction', { emoji })}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel-card players-mini">
+          <span className="muted-label">IGRAČI ({room.code})</span>
+          {room.players.map((p, idx) => (
+            <div
+              key={p.id}
+              className={`mini-player ${idx === room.currentTurnIndex ? 'active' : ''}`}
+            >
+              <span className="color-dot" style={{ backgroundColor: p.color.hex }} />
+              <span className="mini-name">{p.name}</span>
+              <span className="mini-score">
+                {p.pawns.filter((prog) => prog === room.boardConfig.goalProgress).length}/4
+              </span>
+            </div>
+          ))}
+        </div>
+      </aside>
+
+      {room.status === 'finished' && room.winner && (
+        <div className="modal-backdrop">
+          <div className="card winner-card">
+            <Trophy size={48} color="#fbbf24" />
+            <h2>Pobednik je {room.winner.name}!</h2>
+            <p>Čestitamo na pobedi u partiji.</p>
+            {isHost ? (
+              <button
+                className="btn btn-primary btn-full"
+                onClick={() => socket.emit('restart_game')}
+              >
+                Nazad u lobi
+              </button>
+            ) : (
+              <p className="muted-label">Čeka se domaćin za novu partiju...</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
