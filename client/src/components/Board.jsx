@@ -90,11 +90,55 @@ export default function Board({
         {/* Background */}
         <rect x="0" y="0" width="700" height="700" rx="28" fill="#1e293b" />
 
+        {/* Hexagonal Decorative Frame & Connected Track Lines for 6p / Track Line for 4p */}
+        {boardConfig.boardType === '6p' && (
+          <polygon
+            points={Array.from({ length: 6 })
+              .map((_, i) => {
+                const a = (i * 60 - 90) * (Math.PI / 180);
+                return `${geom.center.x + Math.cos(a) * 320},${geom.center.y + Math.sin(a) * 320}`;
+              })
+              .join(' ')}
+            fill="#162032"
+            stroke="#334155"
+            strokeWidth="3"
+          />
+        )}
+
+        {/* Connected Main Track Path */}
+        <polygon
+          points={geom.track.map((pt) => `${pt.x},${pt.y}`).join(' ')}
+          fill="none"
+          stroke="#334155"
+          strokeWidth={boardConfig.boardType === '6p' ? '6' : '4'}
+          strokeLinejoin="round"
+        />
+
+        {/* Home Column Connecting Lines to Center */}
+        {geom.homes.map((armCells, pIdx) => {
+          const p = players[pIdx];
+          const color = p ? p.color.hex : '#334155';
+          const first = armCells[0];
+          return (
+            <line
+              key={`home-line-${pIdx}`}
+              x1={first.x}
+              y1={first.y}
+              x2={geom.center.x}
+              y2={geom.center.y}
+              stroke={color}
+              strokeOpacity="0.35"
+              strokeWidth="6"
+              strokeLinecap="round"
+            />
+          );
+        })}
+
         {/* Center Goal */}
         <circle
           cx={geom.center.x}
           cy={geom.center.y}
-          r={boardConfig.boardType === '6p' ? 42 : 52}
+          r={boardConfig.boardType === '6p' ? 54 : 52}
           fill="#0f172a"
           stroke="#475569"
           strokeWidth="3"
@@ -162,12 +206,25 @@ export default function Board({
           ));
         })}
 
-        {/* Bases */}
+        {/* Bases (with colored house pods) */}
         {geom.bases.map((baseSpots, pIdx) => {
           const p = players[pIdx];
           const color = p ? p.color.hex : '#334155';
+          const bc = geom.baseCenters[pIdx];
           return (
             <g key={`base-${pIdx}`}>
+              <rect
+                x={bc.x - (boardConfig.boardType === '6p' ? 42 : 56)}
+                y={bc.y - (boardConfig.boardType === '6p' ? 42 : 56)}
+                width={boardConfig.boardType === '6p' ? 84 : 112}
+                height={boardConfig.boardType === '6p' ? 84 : 112}
+                rx="22"
+                fill={color}
+                fillOpacity="0.1"
+                stroke={color}
+                strokeOpacity="0.45"
+                strokeWidth="2"
+              />
               {baseSpots.map((pt, bIdx) => (
                 <circle
                   key={`base-spot-${pIdx}-${bIdx}`}

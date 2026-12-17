@@ -48,17 +48,16 @@ const BASE_4P_GRID = [
   [[1.8, 10.5], [3.5, 10.5], [1.8, 12.2], [3.5, 12.2]],
 ];
 
-// 6-player hexagonal geometry: 6 arms, 13 cells per arm.
-// Ordered so that player k starts at arm k*13 (top/left lane going IN toward center),
-// travels clockwise around all 6 arms, and at progress=76 lands on arm k's outer TIP,
-// right before entering homes[k].
+// 6-player hexagonal star geometry: 6 arms, 13 cells per arm.
 function generate6pGeometry() {
   const track = [];
   const homes = [];
   const bases = [];
+  const baseCenters = [];
 
-  const armOffset = 26;
-  const radii = [255, 224, 193, 162, 131];
+  const armOffset = 25;
+  // Tighter inner radii so the 6 arms meet around the center CILJ hexagon cleanly
+  const radii = [234, 202, 170, 138, 106];
 
   const getVectors = (armIndex) => {
     const angle = ((armIndex % 6) * 60 - 90) * (Math.PI / 180);
@@ -71,30 +70,6 @@ function generate6pGeometry() {
     };
   };
 
-  for (let arm = 0; arm < 6; arm++) {
-    const curr = getVectors(arm);
-    const next = getVectors(arm + 1);
-
-    // 5 cells going IN along arm's left/clockwise-entry lane (-perp)
-    for (let i = 0; i < 5; i++) {
-      const r = radii[i];
-      track.push({
-        x: CENTER + curr.dirX * r - curr.perpX * armOffset,
-        y: CENTER + curr.dirY * r - curr.perpY * armOffset,
-      });
-    }
-
-    // 5 cells going OUT along next arm's right lane (+perp... wait: clockwise around arm)
-    // Going clockwise: from arm (left lane -perp) -> center -> next arm (left lane? No: -perp is counter-clockwise side!)
-    // Let's check: angle = -90 deg (UP): dir = (0, -1), perp = (1, 0) (RIGHT!).
-    // So -perp is LEFT (-1, 0), +perp is RIGHT (+1, 0)!
-    // Clockwise order around UP arm: LEFT (-perp) going OUT, TIP, RIGHT (+perp) going IN, then transitions to TOP-RIGHT arm's LEFT (-perp) going OUT!
-    // Wait: so going IN on UP arm is +perp (RIGHT), and going OUT on TOP-RIGHT arm is -perp (LEFT)!
-    // Let's fix the sign: curr +perp going IN (Wait: we pushed -perp above, so let's push +perp going IN, then next -perp going OUT!)
-  }
-
-  // Rebuild cleanly with verified clockwise vectors:
-  track.length = 0;
   for (let arm = 0; arm < 6; arm++) {
     const curr = getVectors(arm);
     const next = getVectors(arm + 1);
@@ -119,22 +94,22 @@ function generate6pGeometry() {
 
     // 10..12: 3 tip cells of next arm (left tip, middle tip, right tip)
     track.push({
-      x: CENTER + next.dirX * 284 - next.perpX * armOffset,
-      y: CENTER + next.dirY * 284 - next.perpY * armOffset,
+      x: CENTER + next.dirX * 266 - next.perpX * armOffset,
+      y: CENTER + next.dirY * 266 - next.perpY * armOffset,
     });
     track.push({
-      x: CENTER + next.dirX * 302,
-      y: CENTER + next.dirY * 302,
+      x: CENTER + next.dirX * 284,
+      y: CENTER + next.dirY * 284,
     });
     track.push({
-      x: CENTER + next.dirX * 284 + next.perpX * armOffset,
-      y: CENTER + next.dirY * 284 + next.perpY * armOffset,
+      x: CENTER + next.dirX * 266 + next.perpX * armOffset,
+      y: CENTER + next.dirY * 266 + next.perpY * armOffset,
     });
 
     // Home column for curr arm: 4 cells from outer tip inward toward center
     const homeCells = [];
     for (let h = 0; h < 4; h++) {
-      const r = 255 - h * 34;
+      const r = 234 - h * 36;
       homeCells.push({
         x: CENTER + curr.dirX * r,
         y: CENTER + curr.dirY * r,
@@ -142,19 +117,20 @@ function generate6pGeometry() {
     }
     homes.push(homeCells);
 
-    // Base for curr arm: in the sector between curr arm and next arm
+    // Base for curr arm: tucked neatly inside the wedge between curr and next arm
     const sectorAngle = curr.angle + Math.PI / 6;
-    const bx = CENTER + Math.cos(sectorAngle) * 260;
-    const by = CENTER + Math.sin(sectorAngle) * 260;
+    const bx = CENTER + Math.cos(sectorAngle) * 212;
+    const by = CENTER + Math.sin(sectorAngle) * 212;
+    baseCenters.push({ x: bx, y: by });
     bases.push([
-      { x: bx - 15, y: by - 15 },
-      { x: bx + 15, y: by - 15 },
-      { x: bx - 15, y: by + 15 },
-      { x: bx + 15, y: by + 15 },
+      { x: bx - 19, y: by - 20 },
+      { x: bx + 19, y: by - 20 },
+      { x: bx - 19, y: by + 20 },
+      { x: bx + 19, y: by + 20 },
     ]);
   }
 
-  return { track, homes, bases };
+  return { track, homes, bases, baseCenters };
 }
 
 const GEOM_6P = generate6pGeometry();
@@ -165,15 +141,23 @@ export function getBoardGeometry(boardConfig) {
       track: GEOM_6P.track,
       homes: GEOM_6P.homes,
       bases: GEOM_6P.bases,
-      cellRadius: 12.5,
+      baseCenters: GEOM_6P.baseCenters,
+      cellRadius: 13,
       center: { x: CENTER, y: CENTER },
     };
   }
 
+  const bases = BASE_4P_GRID.map((base) => base.map(([c, r]) => gridToSvg4p(c, r)));
+  const baseCenters = bases.map((b) => ({
+    x: (b[0].x + b[3].x) / 2,
+    y: (b[0].y + b[3].y) / 2,
+  }));
+
   return {
     track: TRACK_4P_GRID.map(([c, r]) => gridToSvg4p(c, r)),
     homes: HOME_4P_GRID.map((arm) => arm.map(([c, r]) => gridToSvg4p(c, r))),
-    bases: BASE_4P_GRID.map((base) => base.map(([c, r]) => gridToSvg4p(c, r))),
+    bases,
+    baseCenters,
     cellRadius: 17,
     center: { x: CENTER, y: CENTER },
   };
@@ -207,10 +191,15 @@ export function getPawnCoordinates(playerIndex, progress, pawnIndex, boardConfig
 
 export function getDiceAnchor(playerIndex, boardConfig) {
   if (boardConfig.boardType === '6p') {
-    const angle = (playerIndex * 60 - 60) * (Math.PI / 180);
-    const left = Math.min(89, Math.max(11, 50 + Math.cos(angle) * 42));
-    const top = Math.min(86, Math.max(14, 50 + Math.sin(angle) * 40));
-    return { left: `${left.toFixed(1)}%`, top: `${top.toFixed(1)}%` };
+    const anchors6p = [
+      { left: '74%', top: '12%' }, // Player 0 (Red - outer top-right)
+      { left: '92%', top: '50%' }, // Player 1 (Blue - outer middle-right)
+      { left: '74%', top: '87%' }, // Player 2 (Green - outer bottom-right)
+      { left: '26%', top: '87%' }, // Player 3 (Yellow - outer bottom-left)
+      { left: '8%', top: '50%' },  // Player 4 (Purple - outer middle-left)
+      { left: '26%', top: '12%' }, // Player 5 (Orange - outer top-left)
+    ];
+    return anchors6p[playerIndex] || anchors6p[0];
   }
 
   const anchors4p = [
